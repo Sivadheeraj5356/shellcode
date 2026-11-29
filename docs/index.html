@@ -35,15 +35,17 @@ a{color:inherit;text-decoration:none}
 @keyframes drift{from{transform:translate(-50%,0) }to{transform:translate(-46%,40px)}}
 .glow::after{transform:none}
 /* nav */
-nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);
-  background:rgba(22,22,24,.72);border-bottom:1px solid var(--border)}
+nav{position:absolute;top:0;left:0;right:0;z-index:50;background:transparent;border-bottom:none}
 .nav-in{display:flex;align-items:center;gap:14px;height:60px}
 .mark{width:26px;height:26px;border-radius:7px;background:var(--panel2);
   border:1px solid var(--border2);display:grid;place-items:center;
   font-family:var(--mono);font-size:13px;color:var(--accent)}
 .brand{font-weight:600;letter-spacing:-.01em;font-size:15px}
-.nav-links{margin-left:auto;display:flex;gap:22px;font-size:13.5px;color:var(--muted)}
-.nav-links a:hover{color:var(--text)}
+.nav-links{margin-left:auto;display:flex;gap:22px;font-size:13.5px;color:rgba(255,255,255,.82);text-shadow:0 1px 10px rgba(0,0,30,.5)}
+.nav-links a:hover{color:#fff}
+.brand{color:#fff;text-shadow:0 1px 10px rgba(0,0,30,.5)}
+.mark{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+nav .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)}
 .btn{display:inline-flex;align-items:center;gap:8px;border-radius:9px;font-size:13.5px;
   font-weight:550;padding:8px 15px;border:1px solid var(--border2);color:var(--text);
   background:var(--panel);transition:transform .18s ease,border-color .18s ease,background .18s ease}
@@ -222,6 +224,11 @@ footer{margin-top:96px;border-top:1px solid var(--border);padding:28px 0 40px;po
 </style></head>
 <body>
 <div class="glow"></div>
+<nav><div class="wrap nav-in">
+  <div class="mark">>_</div><div class="brand">Shellcode</div>
+  <div class="nav-links"><a href="#how">How it works</a><a href="#features">Features</a></div>
+  <a class="btn" href="https://github.com/Sivadheeraj5356/shellcode">GitHub</a>
+</div></nav>
 <header class="hero wrap">
   <div class="kicker rise d1"><span class="dot"></span>Open-source CLI</div>
   <h1 class="rise d2">Every coding agent.<br><span class="acc">One command.</span></h1>
