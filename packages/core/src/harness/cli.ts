@@ -52,11 +52,22 @@ export const CLI_HARNESSES: CliHarnessSpec[] = [
 ];
 
 export async function which(bin: string, env = process.env): Promise<string | null> {
-  const dirs = (env.PATH ?? "").split(":");
-  const { access, constants } = await import("node:fs/promises");
-  for (const d of dirs) {
-    const p = `${d}/${bin}`;
-    try { await access(p, constants.X_OK); return p; } catch {}
+  const { delimiter, join, extname } = await import("node:path");
+  const { access, constants, stat } = await import("node:fs/promises");
+  const windows = process.platform === "win32";
+  const dirs = (env.PATH ?? (windows ? env.Path : "") ?? "").split(delimiter);
+  const names = windows && !extname(bin) ? [bin + ".exe", bin + ".com", bin] : [bin];
+  for (const entry of dirs) {
+    const d = windows ? entry.replace(/^"|"$/g, "") : entry;
+    if (!d) continue;
+    for (const name of names) {
+      const p = join(d, name);
+      try {
+        if (!(await stat(p)).isFile()) continue;
+        await access(p, constants.X_OK);
+        return p;
+      } catch { /* keep searching PATH */ }
+    }
   }
   return null;
 }
