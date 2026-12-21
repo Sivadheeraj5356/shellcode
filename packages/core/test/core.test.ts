@@ -1,3 +1,4 @@
+import { windowsStub } from "./windows-stub";
 import { test, expect } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,8 +138,8 @@ test("permission gate: without yolo, a denied write leaves the file untouched", 
 test("CLI harness adapter streams stdout of a real subprocess", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sc-"));
   const bin = join(dir, "bin"); await Bun.$`mkdir -p ${bin}`;
-  await writeFile(join(bin, "aider"), '#!/bin/sh\necho "fake-aider got: $2"\n', { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  if (process.platform === "win32") windowsStub(bin, "aider", "echo"); else await writeFile(join(bin, "aider"), '#!/bin/sh\necho "fake-aider got: $2"\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: process.platform === "win32" ? bin : bin + ":/usr/bin:/bin" };
   const ev = await collect(runAgent({ prompt: "hi there", cwd: dir, harness: "aider", acknowledgeExternalCost: true }, { cfg: DEFAULT_CONFIG, models: [], env }));
   expect(ev.filter((e) => e.type === "text").map((e: any) => e.text).join("")).toContain("fake-aider got: hi there");
 });
@@ -154,7 +155,7 @@ test("safePath follows symlinks: a link pointing outside the workspace is refuse
   const dir = await mkdtemp(join(tmpdir(), "sc-"));
   const outside = await mkdtemp(join(tmpdir(), "sc-out-"));
   await writeFile(join(outside, "secret.txt"), "s3cret");
-  await symlink(outside, join(dir, "link"));
+  await symlink(outside, join(dir, "link"), process.platform === "win32" ? "junction" : "dir");
   expect(() => safePath(dir, "link/secret.txt")).toThrow();
   expect(() => safePath(dir, "link/new.txt")).toThrow();
   await expect(runTool("read_file", { path: "link/secret.txt" }, { cwd: dir, yolo: true })).rejects.toThrow();
@@ -251,9 +252,9 @@ test("every external harness adapter builds the documented argv and never a perm
 test("a binary that exists but fails --version is reported not ready", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sc-"));
   await Bun.$`mkdir -p ${dir}/bin`;
-  await writeFile(join(dir, "bin", "aider"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  if (process.platform === "win32") windowsStub(join(dir, "bin"), "aider", "broken"); else await writeFile(join(dir, "bin", "aider"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
   const { harnessStatus } = await import("../src/agent");
-  const st = await harnessStatus({ ...process.env, PATH: `${dir}/bin:${process.env.PATH}` }, false);
+  const st = await harnessStatus({ ...process.env, PATH: join(dir, "bin") }, false);
   expect(st.find((h) => h.id === "aider")!.ready).toBe(false);
   expect(st.find((h) => h.id === "codex")!.ready).toBe(false);
 });
@@ -264,9 +265,9 @@ test("external harness with unknown cost is refused under free policy and never 
   const marker = join(dir, "ran");
   const cat = (id: string, c: number) => `${id}\n${JSON.stringify({ id, cost: { input: c, output: c, cache: { read: 0, write: 0 } } }, null, 2)}\n`;
   const catalog = cat("opencode/glm-free", 0) + cat("opencode/paid-free", 1);
-  await writeFile(join(bin, "opencode"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\nif [ "$1" = "models" ]; then cat <<'CAT'\n${catalog}CAT\nexit 0; fi\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
-  for (const name of ["claude", "aider"]) await writeFile(join(bin, name), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  if (process.platform === "win32") windowsStub(bin, "opencode", "run", catalog); else await writeFile(join(bin, "opencode"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\nif [ "$1" = "models" ]; then cat <<'CAT'\n${catalog}CAT\nexit 0; fi\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
+  for (const name of ["claude", "aider"]) if (process.platform === "win32") windowsStub(bin, name, "run"); else await writeFile(join(bin, name), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: process.platform === "win32" ? bin : bin + ":/usr/bin:/bin" };
   for (const [h, model] of [["claude-code", undefined], ["aider", "gpt-4o"], ["opencode", "openrouter/some-paid-model"], ["opencode", "opencode/paid-free"], ["opencode", "opencode/unlisted-free"]] as const) {
     const ev = await collect(runAgent({ prompt: "hi", cwd: dir, harness: h, model, policy: "free" }, { cfg: DEFAULT_CONFIG, models: [], env }));
     expect(ev.some((e) => e.type === "error")).toBe(true);
@@ -289,9 +290,9 @@ test("auto harness: no native model -> only an OpenCode model its own catalog pr
     const dir = await mkdtemp(join(tmpdir(), "sc-auto-"));
     const bin = join(dir, "bin"); await mkdir(bin);
     const marker = join(dir, "ran");
-    await writeFile(join(bin, "opencode"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\nif [ "$1" = "models" ]; then cat <<'CAT'\n${catalog}CAT\nexit 0; fi\ntouch ${marker}\necho "ran:$*"\n`, { mode: 0o755 });
-    await writeFile(join(bin, "aider"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\n`, { mode: 0o755 });
-    return { dir, marker, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } };
+    if (process.platform === "win32") windowsStub(bin, "opencode", "run", catalog); else await writeFile(join(bin, "opencode"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\nif [ "$1" = "models" ]; then cat <<'CAT'\n${catalog}CAT\nexit 0; fi\ntouch ${marker}\necho "ran:$*"\n`, { mode: 0o755 });
+    if (process.platform === "win32") windowsStub(bin, "aider", "run"); else await writeFile(join(bin, "aider"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\n`, { mode: 0o755 });
+    return { dir, marker, env: { ...process.env, PATH: process.platform === "win32" ? bin : bin + ":/usr/bin:/bin" } };
   };
   const cat = (id: string, c: number) => `${id}\n${JSON.stringify({ id, status: "active", cost: { input: c, output: c, cache: { read: 0, write: 0 } }, capabilities: { toolcall: true } }, null, 2)}\n`;
   const ok = await mk(cat("opencode/zero", 0) + cat("opencode/paid", 2));
@@ -309,8 +310,8 @@ test("external cost confirmation hook: refusal never spawns, approval does", asy
   const dir = await mkdtemp(join(tmpdir(), "sc-conf-"));
   const bin = join(dir, "bin"); await mkdir(bin);
   const marker = join(dir, "ran");
-  await writeFile(join(bin, "aider"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  if (process.platform === "win32") windowsStub(bin, "aider", "run"); else await writeFile(join(bin, "aider"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: process.platform === "win32" ? bin : bin + ":/usr/bin:/bin" };
   const no = await collect(runAgent({ prompt: "hi", cwd: dir, harness: "aider" }, { cfg: DEFAULT_CONFIG, models: [], env, confirmExternalCost: async () => false }));
   expect(no.some((e) => e.type === "error")).toBe(true);
   expect(await Bun.file(marker).exists()).toBe(false);

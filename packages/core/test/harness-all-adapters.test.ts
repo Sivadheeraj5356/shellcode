@@ -1,3 +1,4 @@
+import { windowsStub } from "./windows-stub";
 // Synthetic stub-binary wiring proof for ALL CLI harness adapters. Stubs are
 // not the real vendor tools; no vendor auth, network or billing is involved.
 // Expected argv below is hand-written from each vendor's documented headless
@@ -16,10 +17,11 @@ const BINS = ["claude", "codex", "agent", "agy", "gemini", "opencode", "aider", 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "shellcode-allstub-"));
   for (const bin of BINS) {
+    if (process.platform === "win32") { windowsStub(dir, bin, "ok"); continue; }
     writeFileSync(join(dir, bin), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo stub-1.0; exit 0; fi\nprintf '%s\\n' "$@" > "${dir}/${bin}.argv"\necho ok\nexit 0\n`);
     chmodSync(join(dir, bin), 0o755);
   }
-  env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+  env = { ...process.env, PATH: dir };
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

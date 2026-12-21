@@ -13,7 +13,7 @@ test("shellcode run: real process, routed to the small model, edits a file", asy
   } });
   const home = await mkdtemp(join(tmpdir(), "scH-")), work = await mkdtemp(join(tmpdir(), "scW-"));
   await writeFile(join(home, "config.json"), JSON.stringify({ policy: "free", harness: "auto", yolo: true, tierOverrides: {}, providers: [{ id: "mock", name: "m", baseUrl: `http://localhost:${server.port}/v1`, keyEnv: null, cost: "local", note: "" }] }));
-  const p = Bun.spawn(["bun", join(import.meta.dir, "../src/index.tsx"), "run", "-y", "add out.txt"], { cwd: work, env: { ...process.env, SHELLCODE_HOME: home }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../src/index.tsx"), "run", "-y", "add out.txt"], { cwd: work, env: { ...process.env, SHELLCODE_HOME: home }, stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited; server.stop();
   expect(out).toContain("all done");

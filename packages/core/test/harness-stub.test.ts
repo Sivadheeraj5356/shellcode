@@ -1,3 +1,4 @@
+import { windowsStub } from "./windows-stub";
 // Synthetic stub-binary verification: proves the spawn wiring, argv mapping and
 // doctor detection for CLI harness adapters WITHOUT installing vendor CLIs.
 // The stubs are not the real tools; no vendor auth, network or billing involved.
@@ -14,6 +15,7 @@ let dir: string;
 let env: Record<string, string | undefined>;
 
 function makeStub(bin: string) {
+  if (process.platform === "win32") return windowsStub(dir, bin, "stub-output");
   const p = join(dir, bin);
   writeFileSync(p, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo stub-1.0; exit 0; fi\nprintf '%s\\n' "$@" > "${dir}/${bin}.argv"\necho stub-output\nexit 0\n`);
   chmodSync(p, 0o755);
@@ -23,7 +25,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "shellcode-stub-"));
   makeStub("claude");
   makeStub("gemini");
-  env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+  env = { ...process.env, PATH: dir };
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
