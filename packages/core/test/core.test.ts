@@ -264,7 +264,7 @@ test("external harness with unknown cost is refused under free policy and never 
   const bin = join(dir, "bin"); await (await import("node:fs/promises")).mkdir(bin);
   const marker = join(dir, "ran");
   const cat = (id: string, c: number) => `${id}\n${JSON.stringify({ id, cost: { input: c, output: c, cache: { read: 0, write: 0 } } }, null, 2)}\n`;
-  const catalog = cat("opencode/glm-free", 0) + cat("opencode/paid-free", 1);
+  const catalog = (cat("opencode/glm-free", 0) + cat("opencode/paid-free", 1)).replace(/\n/g, "\r\n");
   if (process.platform === "win32") windowsStub(bin, "opencode", "run", catalog); else await writeFile(join(bin, "opencode"), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\nif [ "$1" = "models" ]; then cat <<'CAT'\n${catalog}CAT\nexit 0; fi\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
   for (const name of ["claude", "aider"]) if (process.platform === "win32") windowsStub(bin, name, "run"); else await writeFile(join(bin, name), `#!/bin/sh\n[ "$1" = "--version" ] && echo 1 && exit 0\ntouch ${marker}\necho ran\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: process.platform === "win32" ? bin : bin + ":/usr/bin:/bin" };

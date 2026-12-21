@@ -100,7 +100,7 @@ export async function opencodeCatalog(bin: string, provider: string, env = proce
   try {
     const { execFile } = await import("node:child_process");
     const txt = await new Promise<string>((res, rej) => execFile(bin, ["models", provider, "--verbose"], { env: env as any, timeout: 20000, maxBuffer: 20_000_000 }, (e, so) => (e ? rej(e) : res(String(so)))));
-    const parts = txt.split(/^([A-Za-z0-9._-]+\/[^\s]+)\n/m);
+    const parts = txt.replace(/\r\n/g, "\n").split(/^([A-Za-z0-9._-]+\/[^\s]+)\n/m);
     for (let i = 1; i + 1 < parts.length; i += 2) { try { out.set(parts[i]!, JSON.parse(parts[i + 1]!.trim())); } catch {} }
   } catch {}
   return out;
