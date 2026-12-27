@@ -63,7 +63,7 @@ export async function discoverModels(
   if (!key) return [];
   const res = await f(`${p.baseUrl}/models`, {
     headers: p.keyEnv ? { authorization: `Bearer ${key}` } : {},
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(8000), redirect: "error",
   });
   if (!res.ok) throw new Error(`${p.id} /models -> HTTP ${res.status}`);
   const body: any = await res.json();
@@ -77,7 +77,9 @@ export async function discoverModels(
     if (cost === "unverified" && opts.allowFree?.includes(p.id)) cost = "free-tier";
     if (p.id === "openrouter") {
       const pr = r.pricing;
-      const zero = pr && Number(pr.prompt) === 0 && Number(pr.completion) === 0;
+      const atZero = (v: unknown) => v === 0 || (typeof v === "string" && /^0(?:[.]0+)?$/.test(v));
+      const zero = pr && atZero(pr.prompt) && atZero(pr.completion) &&
+        Object.values(pr).every(atZero);
       cost = zero ? "free" : "paid";
     }
     out.push({

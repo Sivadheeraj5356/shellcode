@@ -1,3 +1,4 @@
+import { accountCommand } from "./accounts";
 import { runAgent, CLI_HARNESSES, listSessions, providerStatus, harnessStatus, loadConfig, PROVIDERS, route, type AgentEvent, type Policy } from "@shellcode/core";
 
 const HELP = `shellcode - one terminal for every coding agent
@@ -7,6 +8,11 @@ Usage
   shellcode run [options] <task>  run one task headless
   shellcode route <task>          show which tier and models the router would use
   shellcode sessions              list saved sessions
+  shellcode free-models            show live zero-price OpenCode models
+  shellcode accounts               show installed subscription CLIs
+  shellcode connect <id>           open vendor-owned login
+  shellcode endpoint <id> <url>    add an OpenAI-compatible endpoint
+  shellcode pool <ids> [-- task]   list or use selected providers only
   shellcode doctor                show providers, harnesses and what is missing
 
 Options for run
@@ -19,6 +25,11 @@ Options for run
 
 export async function maybeRunSubcommand(argv: string[]): Promise<boolean> {
   const [cmd, ...rest] = argv;
+  if (cmd && ["accounts", "free-models", "connect", "endpoint", "pool"].includes(cmd)) {
+    try { await accountCommand(cmd, rest); }
+    catch (err) { console.error(err instanceof Error ? err.message : "Account command failed"); process.exitCode = 1; }
+    return true;
+  }
   if (cmd === "--help" || cmd === "-h" || cmd === "help") { console.log(HELP); return true; }
   if (cmd === "sessions") { for (const s of await listSessions()) console.log(`${s.id}  ${s.updatedAt.slice(0, 16)}  ${s.title}`); return true; }
   if (cmd === "doctor") { await doctor(); return true; }

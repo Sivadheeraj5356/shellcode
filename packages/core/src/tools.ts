@@ -103,7 +103,10 @@ export async function runTool(name: string, input: any, ctx: ToolContext): Promi
     case "bash": {
       if (!ctx.yolo && !(await ctx.approve?.(`run: ${input.command}`))) return "denied by user";
       return await new Promise<string>((res) => {
-        const c = spawn("bash", ["-c", String(input.command)], { cwd: ctx.cwd, env: scrubEnv() });
+        // The Windows System32 bash stub starts WSL and may not have a distribution.
+        const gitBash = resolve(process.env.ProgramFiles || "C:/Program Files", "Git/bin/bash.exe");
+        const bash = process.platform === "win32" && existsSync(gitBash) ? gitBash : "bash";
+        const c = spawn(bash, ["-c", String(input.command)], { cwd: ctx.cwd, env: scrubEnv() });
         let out = "";
         const t = setTimeout(() => { c.kill("SIGKILL"); out += "\n[timeout after 60s]"; }, 60_000);
         c.stdout.on("data", (d) => (out += d));

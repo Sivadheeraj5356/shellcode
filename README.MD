@@ -143,3 +143,31 @@ Verification status, stated plainly:
   a real read/edit/verify task completed through the built-in agent with one
   observed HTTP 500 handled by the fallback chain.
 - OpenRouter free path verified Oct 24 (see git history notes); not re-run.
+
+## Accounts, free models and request limits
+
+Run these with the Shellcode CLI (from source, replace shellcode with bun run packages/cli/src/index.tsx).
+
+```sh
+shellcode accounts
+shellcode connect codex
+shellcode connect claude-code
+shellcode free-models
+shellcode run -H opencode -m opencode/deepseek-v4.1-flash-free "Explain the failing test"
+shellcode pool ollama,lmstudio,openrouter
+shellcode pool ollama,openrouter --calls 5 --output 2048 -- "Explain the failing test"
+```
+
+Choose one provider at a time for login. Codex, Claude Code, Cursor and OpenCode use their own installed CLI to sign in. Shellcode never needs to copy subscription tokens. To run an existing subscription use `shellcode run -H codex "your task"` or `-H claude-code`. Read the per-run cost prompt. The CLI can use its own settings or API keys, so check the vendor account first. A subscription and a free API allowance are different. Nothing automatically falls back from a pool to a paid plan.
+
+The free-models command checks OpenCode input, output and cache prices live. The example model can disappear. Use a currently listed ID. A pool only contacts the selected providers. Without a task it lists the current eligible models. Cloud fallback can send the conversation and tool results to another selected provider. Choose local servers only for private material.
+
+For another OpenAI-compatible service with a /models endpoint:
+
+```sh
+shellcode endpoint lab https://your-provider.example/v1
+# Set SHELLCODE_LAB_KEY outside Shellcode in your environment.
+shellcode pool lab --tier lab --calls 3 --output 1024 -- "Summarize the project"
+```
+
+Replace the example URL with a trusted service. Only use --tier when the account is limited to free usage for every accessible model. The flag is a per-run assertion. Shellcode cannot see your remaining credit balance. Without --tier, the pool admits local models and zero-priced catalog entries. The regular run command retains its existing policy settings. Pool limits count completion attempts including retries and cap requested output tokens per attempt. They do not limit input tokens or vendor-managed CLI billing.

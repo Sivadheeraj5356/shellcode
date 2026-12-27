@@ -60,7 +60,11 @@ export async function which(bin: string, env = process.env): Promise<string | nu
   for (const entry of dirs) {
     const d = windows ? entry.replace(/^"|"$/g, "") : entry;
     if (!d) continue;
-    for (const name of names) {
+    // npm installs a native OpenCode binary behind .cmd and PowerShell shims.
+    // Prefer the binary over executing arbitrary arguments through a shell.
+    const candidates = windows && bin === "opencode"
+      ? [bin + ".exe", join("node_modules", "opencode-ai", "bin", "opencode.exe"), bin + ".com"] : names;
+    for (const name of candidates) {
       const p = join(d, name);
       try {
         if (!(await stat(p)).isFile()) continue;

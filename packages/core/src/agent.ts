@@ -47,7 +47,9 @@ export async function* runAgent(opts: RunOptions, deps: { cfg?: Config; env?: Re
   const cfg = deps.cfg ?? (await loadConfig());
   const env = deps.env ?? process.env;
   const policy = opts.policy ?? cfg.policy;
-  let models = deps.models;
+  const requested = opts.harness ?? cfg.harness;
+  // An explicit vendor login does not require probing unrelated API endpoints.
+  let models = requested === "native" || requested === "auto" ? deps.models : [];
   if (!models) models = (await providerStatus(cfg, env as any, deps.fetchImpl)).flatMap((s) => s.models);
 
   const pin = opts.model ?? cfg.model;
@@ -70,10 +72,10 @@ export async function* runAgent(opts: RunOptions, deps: { cfg?: Config; env?: Re
     yield { type: "error", message: `Pinned model ${pin} is not allowed by the ${policy} policy (unknown or paid). Pick another model or change /policy.` };
     return;
   }
-  yield { type: "route", decision };
+  if (!external) yield { type: "route", decision };
 
   const wanted = opts.harness ?? cfg.harness;
-  const harnesses = await harnessStatus(env as any, models.length > 0);
+  const harnesses = await harnessStatus(env as any, decision.chain.length > 0);
   let autoPin: string | undefined;
   let pick = wanted === "auto" ? harnesses.find((h) => h.id === "native" && h.ready) : harnesses.find((h) => h.id === wanted);
   if (wanted === "auto" && !pick) {
