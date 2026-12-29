@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
 
-const pages = new Set(['index.html','workspace.js','engine.js','providers.js','style.css'])
+const pages = new Set(['index.html','workspace.js','engine.js','providers.js','style.css','icon.svg'])
 const security = {
  'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
  'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
