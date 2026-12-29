@@ -1,10 +1,50 @@
 # Shellcode
 
-One terminal for every coding agent. Shellcode runs the coding harnesses you already have installed, plus a built-in agent that talks to free and local model providers, and a router that picks the model for each task.
+Work with coding models in a browser or run installed coding assistants through a local workspace. Start with an on-device model, switch to a hosted API, or use a CLI that already has its own sign-in.
 
-> Status: early. Everything below marked "tested" has automated tests; harness adapters for third-party CLIs are built from their public docs and have not been run against the real binaries yet. See [What is verified](#what-is-verified).
+[Open workspace](https://shellcode.sivadheeraj5356.workers.dev/app/) · [Product overview](https://shellcode.sivadheeraj5356.workers.dev/) · [Terminal setup](#install-and-run)
 
-## What it does
+![Shellcode workspace with a thread sidebar, model selector and code composer](docs/img/workspace.png)
+
+## Choose a connection
+
+| Path | Setup | Where it runs |
+| --- | --- | --- |
+| Qwen2.5 Coder 0.5B | Confirm the initial model download. Allow several hundred MB and time for CPU inference. | In the browser, without an API key |
+| OpenRouter Free | Enter an OpenRouter key and use the fixed `openrouter/free` route. | OpenRouter, subject to its free quota |
+| OpenCode free catalog | From the local workspace open **Installed CLIs → OpenCode → Discover free models**. | Local CLI with a fresh price check before each model call |
+| Ollama or LM Studio | Start the server and choose a model exposed by its OpenAI-compatible endpoint. | Your local model server |
+| Provider API | Pick Gemini, Groq, Cerebras, Mistral, Hugging Face, GitHub Models, Fireworks, OpenAI, Anthropic or a compatible endpoint. | Direct browser request to the selected provider |
+| Vendor CLI | Install and authenticate the CLI, then start the local workspace. | Your computer, with the vendor’s permissions and billing |
+
+## Local workspace
+
+Install [Bun](https://bun.sh/) and run the following commands.
+
+```sh
+git clone https://github.com/Sivadheeraj5356/shellcode.git
+cd shellcode
+bun run web
+```
+
+Open the private loopback URL printed by Bun and choose **Local CLIs**. The hosted website cannot start programs on your machine. The local server only lists supported executables, checks its session and origin, and requires approval before running a prompt. Reopen the original terminal link after reloading.
+
+Supported adapters include Codex, Claude Code, Cursor, Antigravity, Gemini CLI, OpenCode, Aider and Goose. A detected binary may still need sign-in. Configure subscriptions in the vendor CLI. Browser API credentials are separate.
+
+## Working with threads
+
+Use **Ctrl/Cmd + K** for a new thread, **Shift + Enter** for a newline and **Export** for a Markdown copy. Attach a small text file to insert its contents into the composer. Review the full thread before sending it to a different provider.
+
+- Browser keys and conversations stay in page memory until reload. Exported Markdown includes prompts and replies.
+- Browser requests require provider CORS support. Local network permissions may be required. Use the terminal client if browser access is blocked.
+- The workspace has no automatic paid fallback. Verify quotas before approving hosted requests. Vendor CLI defaults may incur charges.
+- Local CLI requests use a fresh temporary folder. This does **not** isolate the process from your computer. Use trusted inputs. For edits in a selected repository, use the terminal client.
+
+## Development and release
+
+Run `bun install --frozen-lockfile`, `bun run typecheck`, `bun test packages` and `bun test web.test.ts`. The workspace tests cover session checks, the file allowlist, origin validation, explicit approval and free-route restrictions. The production Worker publishes only `docs/` via [wrangler.jsonc](wrangler.jsonc). Keep the local runner off public networks.
+
+## Terminal client
 
 - **Swappable harnesses.** Switch between the built-in agent and Claude Code, Codex CLI, Cursor CLI, Google Antigravity CLI, Gemini CLI, OpenCode, Aider and Goose with `/harness`. Each external harness keeps its own login and keys. Shellcode only launches it headless in your project and streams its output. Because it cannot see or cap what a harness bills, an external harness is **refused by default** (every policy) unless the model is an OpenCode model that OpenCode's own catalog (`opencode models <provider> --verbose`) prices at exactly 0, checked at call time, or you pass `--ack-external-cost` for that run.
 - **Free and local providers, labelled conservatively.** Local (Ollama, LM Studio) and OpenRouter models priced at 0 count as free. Gemini counts as free-tier (Google says free-tier content may be used to improve its products, and some models have no free tier). Groq, Cerebras and Mistral are marked `unverified`, because current docs did not confirm a no-card free plan (Cerebras documents trial credits that need a payment method). `unverified` is treated like paid until you list the provider in `allowFree` in your config. Any other OpenAI-compatible endpoint can be added in config. Models are discovered live from each provider because lists change often.

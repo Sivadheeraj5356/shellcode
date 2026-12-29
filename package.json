@@ -5,6 +5,7 @@
     "packages/*"
   ],
   "scripts": {
+    "web": "bun run web.ts",
     "dev": "bun run --watch packages/cli/src/index.tsx",
     "start": "bun run packages/cli/src/index.tsx",
     "test": "bun test packages",

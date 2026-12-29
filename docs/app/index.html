@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#141416">
+<title>Shellcode · Workspace</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="rail">
+ <div class="brand"><b>❯_</b> Shellcode <button id="close" aria-label="Close sidebar">×</button></div>
+ <button id="new"><span>＋ &nbsp; New thread</span><kbd>Ctrl K</kbd></button>
+ <small>THREADS</small><nav id="threads" aria-label="Threads"></nav>
+ <div class="foot"><button id="connect">⚙ &nbsp; Connections</button>
+ <button id="local">❯_ &nbsp; Local CLIs</button>
+ <a href="https://github.com/Sivadheeraj5356/shellcode" target="_blank" rel="noopener">↗ &nbsp; Source &amp; docs</a></div>
+</aside>
+<main>
+ <header><button id="menu" aria-label="Toggle sidebar">☰</button><span id="title">New thread</span><button id="export">Export</button><button id="delete" aria-label="Delete thread">Delete</button></header>
+ <section id="log" aria-live="polite"></section>
+ <div id="home">
+  <div class="mark">❯<i>_</i></div><h1>What are we building?</h1>
+  <p>Start in this browser, bring an API key or use a CLI on your machine.</p>
+  <div class="examples"><button data-prompt="Write a TypeScript function to ">⌘ &nbsp; Write code</button><button data-prompt="Find the bug and explain a minimal fix for this code:\n">⟡ &nbsp; Debug</button><button data-prompt="Write focused tests for this function, including boundary cases:\n">✓ &nbsp; Add tests</button></div>
+ </div>
+ <footer>
+ <div id="notice" role="status"></div>
+ <div class="composer">
+ <textarea id="ask" aria-label="Message" rows="3" maxlength="32000" placeholder="Ask a question or paste code…"></textarea>
+ <div class="bar"><button id="attach" title="Attach text or source code" aria-label="Attach text file">＋</button><input hidden id="file" type="file">
+ <button id="provider" title="Choose connection"></button>
+ <button id="send" aria-label="Send message">↑</button></div>
+ </div>
+ <div class="status"><span id="state"></span><span id="scope">In-memory history · Enter to send</span></div>
+ </footer>
+</main>
+<dialog id="settings">
+ <header><strong>Connections</strong><button id="done" aria-label="Close connections">×</button></header>
+ <section class="tabs"><button id="models">Models &amp; APIs</button><button id="clis">Installed CLIs</button></section>
+ <div class="choices"><div id="list"></div><div id="config"></div></div>
+</dialog>
+<script type="module" src="workspace.js"></script>
+</body></html>
