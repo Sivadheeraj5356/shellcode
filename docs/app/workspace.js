@@ -14,18 +14,44 @@ const local = location.hostname === '127.0.0.1' && location.hash.startsWith('#se
 const token = local ? location.hash.slice(9) : ''
 if (local) history.replaceState(null, '', location.pathname)
 
-if (local) {
-  const badge = $('bridge-badge')
-  badge.textContent = 'Bridge on'
-  badge.classList.add('is-local')
+let cloudOnline = false
+let proxyAvailable = false
+
+const HARNESSES = [
+  { id: 'shellcode', name: 'Shellcode Auto', short: 'Shellcode' },
+  { id: 'claude-code', name: 'Claude Code', short: 'Claude Code' },
+  { id: 'codex', name: 'Codex', short: 'Codex' },
+  { id: 'antigravity', name: 'Antigravity', short: 'Antigravity' },
+  { id: 'opencode', name: 'OpenCode', short: 'OpenCode' },
+  { id: 'cursor', name: 'Cursor', short: 'Cursor' },
+  { id: 'gemini-cli', name: 'Gemini CLI', short: 'Gemini CLI' },
+  { id: 'aider', name: 'Aider', short: 'Aider' }
+]
+
+const STARTERS = {
+  edit: 'Add a per-model failure cooldown (exponential backoff, 1m to 60m) to src/router.ts and update src/app.ts to use it.',
+  debug: 'Review src/router.ts for edge cases or bugs in task complexity scoring and propose a minimal surgical patch.',
+  tests: 'Create a new file src/router.test.ts with focused unit tests covering light, standard, and heavy routing boundary cases.'
 }
 
-const tools = ['Claude Code', 'Codex', 'Cursor', 'Antigravity', 'Gemini CLI', 'OpenCode', 'Aider', 'Goose']
-const STARTERS = {
-  write: 'Write a TypeScript function with strict types and minimal dependencies to ',
-  debug: 'Find the root cause and propose a minimal fix for this code:\n\n```\n\n```',
-  tests: 'Write focused unit tests covering boundary cases for this function:\n\n```\n\n```'
-}
+// Virtual in-browser project workspace
+const files = new Map([
+  ['src/router.ts', `export type Tier = 'light' | 'standard' | 'heavy'\n\nexport function scoreTask(prompt: string): { tier: Tier; score: number } {\n  let score = 0\n  if (/refactor|race condition|architect|security/i.test(prompt)) score += 2\n  if (/rename|typo|format|comment/i.test(prompt)) score -= 2\n  const tier: Tier = score >= 2 ? 'heavy' : score <= -1 ? 'light' : 'standard'\n  return { tier, score }\n}\n`],
+  ['src/app.ts', `import { scoreTask } from './router'\n\nexport function selectModel(prompt: string) {\n  const { tier } = scoreTask(prompt)\n  if (tier === 'light') return '@cf/meta/llama-3.1-8b-instruct-fast'\n  if (tier === 'heavy') return '@cf/meta/llama-3.3-70b-instruct-fp8-fast'\n  return '@cf/qwen/qwen2.5-coder-32b-instruct'\n}\n`],
+  ['README.md', `# Demo Workspace\n\nEdit these files directly or ask any harness (Shellcode, Claude Code, Codex, Antigravity, OpenCode) to modify them.\n`]
+])
+
+let activeFile = 'src/router.ts'
+let activeHarness = HARNESSES[0]
+const profiles = new Map()
+let active = providers[0] // defaults to Cloud Free; falls back cleanly if static-only
+let threads = []
+let current
+let busy = false
+let worker
+let downloaded = false
+let abort
+let whichTab = 0
 
 const HEAVY_WORDS = /\b(refactor|architect\w*|redesign|migrat\w+|race condition|deadlock|concurren\w+|security|vulnerab\w+|performance|optimi[sz]e|rewrite|implement (a|an|the)? ?\w+ (system|service|engine|pipeline)|debug|root cause|across (the )?(repo|codebase|files)|multi[- ]file|from scratch|algorithm|schema|end[- ]to[- ]end|audit|whole (project|codebase|app)|entire (project|codebase|app)|distributed|offline|sync\w*|benchmark\w*|query planner|sliding window|idempoten\w+|monolith)\b/i
 const LIGHT_WORDS = /\b(typo|rename|format|lint|comment|docstring|explain|what is|what does|summari[sz]e|one[- ]liner|add a log|bump|version|readme|translate|list)\b/i
@@ -54,20 +80,11 @@ function scoreTask(prompt) {
 
 function tierKind(p) {
   if (p.cli) return { label: p.model?.startsWith('opencode/') ? 'FREE CLI' : 'CLI', cls: p.model?.startsWith('opencode/') ? 'free' : 'cli' }
-  if (p.id === 'browser' || p.id === 'ollama' || p.id === 'studio') return { label: 'LOCAL', cls: 'local' }
+  if (p.id === 'cloud') return { label: 'CLOUD FREE', cls: 'cloud' }
   if (p.id === 'router') return { label: 'FREE', cls: 'free' }
+  if (p.id === 'browser' || p.id === 'ollama' || p.id === 'studio') return { label: 'LOCAL', cls: 'local' }
   return { label: 'BYOK', cls: 'byok' }
 }
-
-const profiles = new Map()
-let active = providers[0]
-let threads = []
-let current
-let busy = false
-let worker
-let downloaded = false
-let abort
-let whichTab = 0
 
 function note(s, info = false) {
   const box = $('notice')
@@ -76,33 +93,82 @@ function note(s, info = false) {
   box.classList.toggle('is-info', info)
 }
 
-const mobile = () => matchMedia('(max-width: 780px)').matches
+const mobile = () => matchMedia('(max-width: 860px)').matches
 
 function setRailOpen(open) {
   $('rail').hidden = !open
   $('scrim').hidden = !(open && mobile())
 }
 
+function setFilesOpen(open) {
+  $('files-pane').hidden = !open
+  $('toggle-files').classList.toggle('is-active', open)
+}
+
 setRailOpen(!mobile())
+setFilesOpen(!mobile() && matchMedia('(min-width: 1180px)').matches)
+
 $('menu').onclick = () => setRailOpen($('rail').hidden)
 $('close').onclick = () => setRailOpen(false)
-$('scrim').onclick = () => setRailOpen(false)
+$('scrim').onclick = () => { setRailOpen(false); if (mobile()) setFilesOpen(false) }
+$('toggle-files').onclick = () => setFilesOpen($('files-pane').hidden)
+
+function renderFiles() {
+  const list = [...files.keys()]
+  $('file-count').textContent = String(list.length)
+  if (!files.has(activeFile)) activeFile = list[0] || ''
+  $('file-tabs').replaceChildren(...list.map(path =>
+    button(path, () => { activeFile = path; renderFiles() }, 'file-tab' + (path === activeFile ? ' active' : ''))
+  ))
+  $('active-file-path').textContent = activeFile || 'No file selected'
+  $('file-editor').value = activeFile ? (files.get(activeFile) ?? '') : ''
+  $('file-editor').disabled = !activeFile
+  $('delete-file').disabled = !activeFile
+}
+
+$('file-editor').oninput = () => {
+  if (activeFile) files.set(activeFile, $('file-editor').value)
+}
+
+$('new-file').onclick = () => {
+  const name = prompt('New file path (e.g. src/utils.ts):')
+  if (!name) return
+  const clean = name.trim().replace(/^\/+/, '').replace(/\.\./g, '')
+  if (!clean) return
+  if (!files.has(clean)) files.set(clean, '')
+  activeFile = clean
+  renderFiles()
+  setFilesOpen(true)
+  $('file-editor').focus()
+}
+
+$('delete-file').onclick = () => {
+  if (!activeFile) return
+  files.delete(activeFile)
+  activeFile = [...files.keys()][0] || ''
+  renderFiles()
+}
+
+function renderHarnesses() {
+  $('harness-list').replaceChildren(...HARNESSES.map(h =>
+    button(h.short, () => {
+      activeHarness = h
+      renderHarnesses()
+      $('active-harness-pill').textContent = h.name
+      if (mobile()) setRailOpen(false)
+    }, 'harness-btn' + (activeHarness.id === h.id ? ' active' : ''))
+  ))
+  $('active-harness-pill').textContent = activeHarness.name
+}
 
 function updateRouteChip() {
   const chip = $('route-chip')
   const res = scoreTask($('ask').value)
-  if (!res) {
-    chip.hidden = true
-    return
-  }
+  if (!res) { chip.hidden = true; return }
   chip.hidden = false
   chip.textContent = 'route: ' + res.tier
   chip.title = 'Task router score ' + res.score + ' (' + res.reasons.join('; ') + ')'
   chip.className = 'route-chip is-' + res.tier
-}
-
-function autoResize() {
-  updateRouteChip()
 }
 
 function refresh() {
@@ -112,7 +178,6 @@ function refresh() {
     el('span', kind.label, 'tier-tag ' + kind.cls),
     el('span', active.name + (active.model ? ' / ' + active.model : ''), 'provider-name')
   )
-
   const state = $('state')
   const dot = el('span', '', 'state-dot' + (kind.cls === 'cli' ? ' is-warn' : ''))
   state.replaceChildren(dot, document.createTextNode(active.label))
@@ -140,16 +205,13 @@ function copyButton(text, cls = 'msg-copy') {
       await navigator.clipboard.writeText(text)
       b.textContent = 'Copied'
       setTimeout(() => { b.textContent = 'Copy' }, 1600)
-    } catch {
-      b.textContent = 'Select text'
-    }
+    } catch { b.textContent = 'Select text' }
   }, cls)
 }
 
 function appendInline(parent, text) {
   const re = /(`[^`]+`|\*\*[^*]+\*\*)/g
-  let last = 0
-  let m
+  let last = 0, m
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)))
     const tok = m[0]
@@ -162,82 +224,117 @@ function appendInline(parent, text) {
 
 function renderProse(container, text) {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
-  let list = null
-  let listType = ''
+  let list = null, listType = ''
   const flushList = () => { if (list) { container.append(list); list = null; listType = '' } }
-
   for (const raw of lines) {
     const line = raw.trimEnd()
     if (!line.trim()) { flushList(); continue }
     const h = line.match(/^#{1,4}\s+(.+)/)
-    if (h) {
-      flushList()
-      const heading = el('h3')
-      appendInline(heading, h[1])
-      container.append(heading)
-      continue
-    }
+    if (h) { flushList(); const hd = el('h3'); appendInline(hd, h[1]); container.append(hd); continue }
     const ul = line.match(/^\s*[-*]\s+(.+)/)
     if (ul) {
       if (listType !== 'ul') { flushList(); list = el('ul'); listType = 'ul' }
-      const li = el('li')
-      appendInline(li, ul[1])
-      list.append(li)
-      continue
+      const li = el('li'); appendInline(li, ul[1]); list.append(li); continue
     }
     const ol = line.match(/^\s*\d+\.\s+(.+)/)
     if (ol) {
       if (listType !== 'ol') { flushList(); list = el('ol'); listType = 'ol' }
-      const li = el('li')
-      appendInline(li, ol[1])
-      list.append(li)
-      continue
+      const li = el('li'); appendInline(li, ol[1]); list.append(li); continue
     }
     flushList()
-    const p = el('p')
-    appendInline(p, line)
-    container.append(p)
+    const p = el('p'); appendInline(p, line); container.append(p)
   }
   flushList()
 }
 
-function renderMarkdown(container, content, streaming = false) {
+function parseFileBlocks(content) {
+  const blocks = []
+  const re = /<<<FILE:([^\n>]+)>>>\n([\s\S]*?)<<<END_FILE>>>/g
+  let last = 0, m
+  const segments = []
+  while ((m = re.exec(content)) !== null) {
+    if (m.index > last) segments.push({ type: 'text', text: content.slice(last, m.index) })
+    const path = m[1].trim().replace(/^\/+/, '').replace(/\.\./g, '')
+    const code = m[2].replace(/\n$/, '')
+    blocks.push({ path, code })
+    segments.push({ type: 'file', path, code })
+    last = m.index + m[0].length
+  }
+  if (last < content.length) segments.push({ type: 'text', text: content.slice(last) })
+  return { segments, blocks }
+}
+
+function applyFileEdit(path, code) {
+  files.set(path, code)
+  activeFile = path
+  renderFiles()
+  setFilesOpen(true)
+}
+
+function renderMarkdown(container, content, streaming = false, autoApplyNow = false) {
   container.replaceChildren()
-  const parts = content.split('```')
-  parts.forEach((segment, i) => {
-    if (i % 2 === 1) {
-      const nl = segment.indexOf('\n')
-      const lang = nl > -1 ? segment.slice(0, nl).trim().slice(0, 24) : ''
-      const code = nl > -1 ? segment.slice(nl + 1) : segment
-      const wrap = el('div', '', 'code-block')
-      const head = el('div', '', 'code-head')
-      head.append(el('span', lang || 'code'), copyButton(code, 'code-copy'))
+  const { segments } = parseFileBlocks(content)
+
+  for (const seg of segments) {
+    if (seg.type === 'file') {
+      const existed = files.has(seg.path)
+      const card = el('div', '', 'patch-card')
+      const head = el('div', '', 'patch-head')
+      head.append(el('span', (existed ? 'Update ' : 'Create ') + seg.path, 'patch-title'))
+      const acts = el('div', '', 'patch-actions')
+      const applyBtn = button(autoApplyNow ? 'Applied' : 'Apply to workspace', e => {
+        applyFileEdit(seg.path, seg.code)
+        e.currentTarget.textContent = 'Applied'
+        e.currentTarget.className = 'patch-btn applied'
+      }, 'patch-btn ' + (autoApplyNow ? 'applied' : 'apply'))
+      if (autoApplyNow) applyFileEdit(seg.path, seg.code)
+      acts.append(copyButton(seg.code, 'patch-btn'), applyBtn)
+      head.append(acts)
       const pre = el('pre')
-      pre.append(el('code', code))
-      wrap.append(head, pre)
-      container.append(wrap)
-    } else if (segment.trim()) {
-      renderProse(container, segment)
+      pre.append(el('code', seg.code))
+      card.append(head, pre)
+      container.append(card)
+      continue
     }
-  })
+
+    const parts = seg.text.split('```')
+    parts.forEach((piece, i) => {
+      if (i % 2 === 1) {
+        const nl = piece.indexOf('\n')
+        const lang = nl > -1 ? piece.slice(0, nl).trim().slice(0, 24) : ''
+        const code = nl > -1 ? piece.slice(nl + 1) : piece
+        const wrap = el('div', '', 'code-block')
+        const head = el('div', '', 'code-head')
+        head.append(el('span', lang || 'code'), copyButton(code, 'code-copy'))
+        const pre = el('pre')
+        pre.append(el('code', code))
+        wrap.append(head, pre)
+        container.append(wrap)
+      } else if (piece.trim()) {
+        renderProse(container, piece)
+      }
+    })
+  }
+
   if (streaming) {
     const target = container.lastElementChild || container
     target.append(el('span', '', 'stream-cursor'))
   }
 }
 
-function bubble(m, streaming = false) {
+function bubble(m, streaming = false, autoApplyNow = false) {
   const a = el('article', '', 'msg ' + m.role)
   const head = el('div', '', 'msg-head')
   const author = el('span', m.role === 'user' ? 'You' : m.author, 'msg-author')
+  if (m.telemetry) author.append(el('span', m.telemetry, 'telemetry-pill'))
   head.append(author)
   if (!streaming) head.append(copyButton(m.content))
   const body = el('div', '', 'msg-body')
-  renderMarkdown(body, m.content, streaming)
+  renderMarkdown(body, m.content, streaming, autoApplyNow)
   a.append(head, body)
   $('log').append(a)
   $('log').scrollTop = $('log').scrollHeight
-  return { article: a, body, head }
+  return { article: a, body, head, author }
 }
 
 function select(t) {
@@ -249,7 +346,7 @@ function select(t) {
   t.messages.forEach(m => bubble(m))
   note('')
   refresh()
-  autoResize()
+  updateRouteChip()
   if (mobile()) setRailOpen(false)
   $('ask').focus()
 }
@@ -269,14 +366,11 @@ function askConfirm({ title, message, meta = [], warning = '', okLabel = 'Approv
     const dl = $('confirm-meta')
     dl.replaceChildren()
     dl.hidden = meta.length === 0
-    for (const [k, v] of meta) {
-      dl.append(el('dt', k), el('dd', v))
-    }
+    for (const [k, v] of meta) dl.append(el('dt', k), el('dd', v))
     const w = $('confirm-warning')
     w.textContent = warning
     w.hidden = !warning
     $('confirm-ok').textContent = okLabel
-
     const finish = val => {
       dlg.oncancel = null
       $('confirm-ok').onclick = null
@@ -285,7 +379,6 @@ function askConfirm({ title, message, meta = [], warning = '', okLabel = 'Approv
       if (dlg.open) dlg.close()
       resolve(val)
     }
-
     $('confirm-ok').onclick = () => finish(true)
     $('confirm-cancel').onclick = () => finish(false)
     $('confirm-close').onclick = () => finish(false)
@@ -301,7 +394,7 @@ $('delete').onclick = async () => {
   if (current.messages.length) {
     const ok = await askConfirm({
       title: 'Delete thread',
-      message: 'Remove this thread from in-memory history? Export it first if you want a Markdown copy.',
+      message: 'Remove this thread from in-memory history? Export first if you want a Markdown copy.',
       okLabel: 'Delete thread'
     })
     if (!ok) return
@@ -323,7 +416,7 @@ $('export').onclick = () => {
 }
 
 document.onkeydown = e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('settings').open && !$('confirm-dialog').open) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('settings').open && !$('confirm-dialog').open && !$('import-dialog').open) {
     e.preventDefault()
     newThread()
   }
@@ -332,7 +425,7 @@ document.onkeydown = e => {
 for (const b of document.querySelectorAll('[data-prompt-id]')) {
   b.onclick = () => {
     $('ask').value = STARTERS[b.dataset.promptId] || ''
-    autoResize()
+    updateRouteChip()
     $('ask').focus()
   }
 }
@@ -342,17 +435,54 @@ $('file').onchange = async () => {
   const file = $('file').files[0]
   $('file').value = ''
   if (!file) return
-  if (file.size > 30000 || /^\.env|\.(pem|pfx|key)$/i.test(file.name)) {
-    return note('Select a text file under 30 KB without credentials.')
+  if (file.size > 40000 || /^\.env|\.(pem|pfx|key)$/i.test(file.name)) {
+    return note('Select a text file under 40 KB without credentials.')
   }
   const txt = await file.text()
-  const ext = (file.name.split('.').pop() || '').replace(/[^\w+-]/g, '')
-  const prefix = $('ask').value ? $('ask').value + '\n\n' : ''
-  const body = prefix + file.name + '\n```' + ext + '\n' + txt + '\n```'
-  if (txt.includes('\0') || body.length > 32000) return note('Choose a smaller plain-text file.')
-  $('ask').value = body
-  autoResize()
-  note('Attached ' + file.name + '. Review pasted contents for secrets before sending.', true)
+  if (txt.includes('\0')) return note('Choose a plain-text source file.')
+  files.set(file.name, txt)
+  activeFile = file.name
+  renderFiles()
+  setFilesOpen(true)
+  note('Added ' + file.name + ' to workspace files.', true)
+}
+
+// GitHub Public Repo Importer
+function openImport() {
+  $('gh-import-status').textContent = ''
+  $('import-dialog').showModal()
+  $('gh-repo-input').focus()
+}
+$('import-gh').onclick = openImport
+$('home-import').onclick = openImport
+$('import-cancel').onclick = () => $('import-dialog').close()
+$('import-close').onclick = () => $('import-dialog').close()
+$('import-go').onclick = async () => {
+  const raw = $('gh-repo-input').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '')
+  const out = $('gh-import-status')
+  if (!/^[\w.-]+\/[\w.-]+$/.test(raw)) { out.textContent = 'Enter owner/repo (e.g. Sivadheeraj5356/shellcode).'; return }
+  out.textContent = 'Fetching repository tree…'
+  try {
+    const r = await fetch('https://api.github.com/repos/' + raw + '/git/trees/HEAD?recursive=1')
+    if (!r.ok) throw Error('GitHub returned ' + r.status + '. Check that the repository is public.')
+    const tree = await r.json()
+    const picked = (tree.tree || [])
+      .filter(f => f.type === 'blob' && f.size > 0 && f.size < 25000 && /\.(ts|tsx|js|jsx|py|rs|go|md|json|html|css)$/i.test(f.path) && !/(lock|node_modules|dist|build)\//i.test(f.path))
+      .slice(0, 10)
+    if (!picked.length) throw Error('No small source files found in this repo.')
+    files.clear()
+    for (const item of picked) {
+      const fr = await fetch('https://raw.githubusercontent.com/' + raw + '/HEAD/' + item.path)
+      if (fr.ok) files.set(item.path, await fr.text())
+    }
+    activeFile = [...files.keys()][0] || ''
+    renderFiles()
+    setFilesOpen(true)
+    $('import-dialog').close()
+    note('Imported ' + files.size + ' files from ' + raw + ' into workspace.', true)
+  } catch (e) {
+    out.textContent = e.message
+  }
 }
 
 async function bridge(path, data, signal) {
@@ -408,12 +538,26 @@ function showModels(p = active.cli ? providers[0] : active) {
   const saved = profiles.get(p.id)
   box.replaceChildren(el('h2', p.name), el('p', p.label, 'cfg-sub'))
 
-  if (p.id === 'browser') {
+  if (p.id === 'cloud') {
     box.append(
-      el('p', 'Qwen2.5 Coder 0.5B runs locally on your CPU via WebAssembly. First use downloads weights from Hugging Face (~350 MB). Best for short edits and snippets with zero API key.', 'cfg-note'),
+      el('p', cloudOnline
+        ? 'Runs live on Cloudflare Workers AI with zero downloads and zero API keys. Tasks route automatically: light -> Llama 3.1 8B, standard -> Qwen 2.5 Coder 32B, heavy -> Llama 3.3 70B.'
+        : 'Cloud Workers AI is active on the deployed Cloudflare Worker. On static local previews, select an API key, Ollama, or the offline browser model.', 'cfg-note'),
       (() => {
         const row = el('div', '', 'cfg-actions')
-        row.append(button('Use browser model', () => use(providers[0]), 'primary-btn'))
+        row.append(button('Use Shellcode Cloud Free', () => use(providers[0]), 'primary-btn'))
+        return row
+      })()
+    )
+    return
+  }
+
+  if (p.id === 'browser') {
+    box.append(
+      el('p', 'Optional offline mode: downloads Qwen2.5 Coder 0.5B (~350 MB) from Hugging Face to run on your CPU via WebAssembly.', 'cfg-note'),
+      (() => {
+        const row = el('div', '', 'cfg-actions')
+        row.append(button('Use offline browser model', () => use(p), 'primary-btn'))
         return row
       })()
     )
@@ -426,9 +570,7 @@ function showModels(p = active.cli ? providers[0] : active) {
   if (base) base.placeholder = 'https://your-endpoint.example/v1'
   if (p.url) {
     const a = el('a', 'Open provider key dashboard', 'cfg-link')
-    a.href = p.url
-    a.target = '_blank'
-    a.rel = 'noopener noreferrer'
+    a.href = p.url; a.target = '_blank'; a.rel = 'noopener noreferrer'
     box.append(a)
   }
 
@@ -454,24 +596,13 @@ function showModels(p = active.cli ? providers[0] : active) {
     actions.append(button('List models', async () => {
       try {
         const cfg = config()
-        if (custom && cfg.key) {
-          const ok = await askConfirm({
-            title: 'Send key to custom endpoint',
-            message: 'Shellcode will query /models on this endpoint using your supplied key.',
-            meta: [['Endpoint', cfg.base]],
-            okLabel: 'List models'
-          })
-          if (!ok) return
-        }
         out.textContent = 'Checking provider…'
-        const ids = await api(cfg, null, AbortSignal.timeout(20000))
+        const ids = await api(cfg, null, AbortSignal.timeout(20000), { useProxy: proxyAvailable })
         options.replaceChildren(new Option('Select a discovered model…', ''), ...ids.map(id => new Option(id, id)))
         options.hidden = !ids.length
         out.textContent = ids.length + ' models discovered.'
       } catch (e) {
-        out.textContent = e instanceof TypeError
-          ? 'Browser blocked direct listing (CORS or network). Enter a model ID manually or use the CLI.'
-          : e.message
+        out.textContent = e instanceof TypeError ? 'Browser blocked direct listing. Enter a model ID manually or deploy on Workers.' : e.message
       }
     }, 'secondary-btn'))
   }
@@ -482,9 +613,7 @@ function showModels(p = active.cli ? providers[0] : active) {
       if (!cfg.model) throw Error('Choose or enter a model ID.')
       profiles.set(p.id, cfg)
       use(cfg)
-    } catch (e) {
-      out.textContent = e.message
-    }
+    } catch (e) { out.textContent = e.message }
   }, 'primary-btn'))
 
   if (saved) {
@@ -496,7 +625,7 @@ function showModels(p = active.cli ? providers[0] : active) {
     }, 'secondary-btn'))
   }
 
-  box.append(actions, out, el('p', 'Requests go directly from your browser to this endpoint. Reloading the page clears keys and in-memory threads.', 'cfg-note'))
+  box.append(actions, out, el('p', 'Reloading the page clears keys and in-memory threads. Hosted BYOK requests use the stateless HTTPS-only proxy when needed to bypass CORS.', 'cfg-note'))
 }
 
 async function showCLIs() {
@@ -507,19 +636,18 @@ async function showCLIs() {
   const list = $('list')
   box.replaceChildren(
     el('h2', 'Local CLI bridge'),
-    el('p', 'Launch the local server with Bun and open the private loopback URL printed in your terminal. Installed CLIs keep their own sign-in.', 'cfg-sub')
+    el('p', 'In the browser, select any harness on the left rail to run online with Cloud Free or BYOK. To execute your actual local CLI binaries (using their local logins), launch the loopback bridge with Bun.', 'cfg-sub')
   )
-  list.replaceChildren(...tools.map(name => el('div', name, 'cli-static')))
+  list.replaceChildren(...HARNESSES.map(h => el('div', h.name, 'cli-static')))
 
   if (!local) {
-    const cmd = 'git clone https://github.com/Sivadheeraj5356/shellcode.git\ncd shellcode\nbun run web'
+    const cmd = 'git clone https://github.com/Sivadheeraj5356/shellcode.git\ncd shellcode && bun install\nbun run web'
     const wrap = el('div', '', 'code-block')
     const head = el('div', '', 'code-head')
     head.append(el('span', 'sh'), copyButton(cmd, 'code-copy'))
-    const pre = el('pre')
-    pre.append(el('code', cmd))
+    const pre = el('pre'); pre.append(el('code', cmd))
     wrap.append(head, pre)
-    box.append(wrap, el('p', 'Keep the printed loopback session link private. The hosted website cannot inspect or spawn local executables.', 'cfg-note'))
+    box.append(wrap, el('p', 'Browser tabs cannot spawn local OS executables directly. Opening the printed 127.0.0.1 session link unlocks your local CLIs safely.', 'cfg-note'))
     return
   }
 
@@ -529,26 +657,21 @@ async function showCLIs() {
     function choose(item) {
       list.replaceChildren(...items.map(i => {
         const b = el('button', '', 'choice-btn' + (i.id === item.id ? ' active' : ''))
-        b.type = 'button'
-        b.onclick = () => choose(i)
+        b.type = 'button'; b.onclick = () => choose(i)
         const nameWrap = el('span', '', 'choice-btn-name')
         nameWrap.append(el('span', '', 'ready-dot' + (i.ready ? ' is-ready' : '')), document.createTextNode(i.name))
-        b.append(nameWrap, el('span', i.ready ? 'READY' : 'ABSENT', 'tier-tag ' + (i.ready ? 'local' : 'byok')))
+        b.append(nameWrap, el('span', i.ready ? 'READY' : 'ABSENT', 'tier-tag ' + (i.ready ? 'cloud' : 'byok')))
         return b
       }))
-
       const a = el('a', 'Installation and sign-in docs', 'cfg-link')
-      a.href = item.docs
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
+      a.href = item.docs; a.target = '_blank'; a.rel = 'noopener noreferrer'
       box.replaceChildren(
         el('h2', item.name),
-        el('p', item.ready ? 'Executable detected on PATH. Sign-in is verified by the CLI on run.' : 'Install this CLI on PATH and restart `bun run web`.', 'cfg-sub'),
+        el('p', item.ready ? 'Executable detected on PATH.' : 'Install this CLI on PATH and restart `bun run web`.', 'cfg-sub'),
         a,
         el('p', item.auth, 'cfg-note'),
         el('p', 'Runs in a fresh temporary folder (not a sandbox). Vendor permissions and billing apply.', 'cfg-note')
       )
-
       const actions = el('div', '', 'cfg-actions')
       if (item.ready && item.id === 'opencode') {
         const area = el('div', '', 'model-chips')
@@ -560,22 +683,14 @@ async function showCLIs() {
               button(model, () => use({ ...item, model, cli: true, label: 'OpenCode · zero price verified per run' }), 'model-chip-btn')
             ))
             if (!models.length) area.textContent = 'No zero-priced models verified right now.'
-          } catch {
-            area.textContent = 'OpenCode catalog unavailable.'
-          }
+          } catch { area.textContent = 'OpenCode catalog unavailable.' }
         }, 'primary-btn'))
         box.append(actions, area)
-      } else {
-        box.append(actions)
-      }
-      if (item.ready) {
-        actions.append(button('Use ' + item.name, () => use({ ...item, cli: true, label: 'Local CLI · vendor billing' }), item.id === 'opencode' ? 'secondary-btn' : 'primary-btn'))
-      }
+      } else { box.append(actions) }
+      if (item.ready) actions.append(button('Use ' + item.name + ' binary', () => use({ ...item, cli: true, label: 'Local CLI · vendor billing' }), item.id === 'opencode' ? 'secondary-btn' : 'primary-btn'))
     }
     choose(items.find(i => i.ready) || items[0])
-  } catch (e) {
-    box.append(el('p', e.message, 'cfg-output'))
-  }
+  } catch (e) { box.append(el('p', e.message, 'cfg-output')) }
 }
 
 function openSettings(cli = false) {
@@ -600,22 +715,29 @@ function onDevice(messages, signal, onChunk) {
     worker ??= new Worker('./engine.js', { type: 'module' })
     const fail = msg => { worker?.terminate(); worker = null; downloaded = false; reject(Error(msg)) }
     signal.onabort = () => fail('Stopped.')
-    worker.onerror = () => fail('Cannot start browser inference. Switch to a local server or API key.')
+    worker.onerror = () => fail('Cannot start browser inference. Use Cloud Free or an API key.')
     let streamed = ''
     worker.onmessage = ({ data: d }) => {
       if (d.error) return fail(d.error)
       if (d.status) note(d.status, true)
-      if (d.chunk) {
-        streamed += d.chunk
-        onChunk(streamed)
-      }
-      if (d.answer !== undefined) {
-        downloaded = true
-        resolve(d.answer)
-      }
+      if (d.chunk) { streamed += d.chunk; onChunk(streamed) }
+      if (d.answer !== undefined) { downloaded = true; resolve(d.answer) }
     }
     worker.postMessage(messages)
   })
+}
+
+async function cloudChat(messages, signal) {
+  const wsFiles = [...files.entries()].map(([path, content]) => ({ path, content }))
+  const r = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({ messages, harness: activeHarness.id, files: wsFiles })
+  })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw Error(j.error || 'Cloud inference returned ' + r.status + '.')
+  return j
 }
 
 function lock(value) {
@@ -629,17 +751,28 @@ function lock(value) {
   refresh()
 }
 
+function buildByokMessages(messages) {
+  const wsContext = [...files.entries()].map(([p, c]) => `--- ${p} ---\n${c}`).join('\n\n')
+  const sys = `You are operating in ${activeHarness.name} harness mode inside Shellcode.\nTo create or modify files in the user's workspace, wrap each updated file in:\n<<<FILE:path>>>\nfull content\n<<<END_FILE>>>\n\nWorkspace files:\n${wsContext}`
+  return [{ role: 'system', content: sys }, ...messages]
+}
+
 async function send() {
   if (busy) { abort.abort(); return }
   const text = $('ask').value.trim()
   if (!text) return $('ask').focus()
   const p = active
 
+  if (p.id === 'cloud' && !cloudOnline) {
+    note('Cloud Free backend is live on the deployed Cloudflare Worker. Pick an API key or offline Qwen here, or open the deployed URL.')
+    return openSettings(false)
+  }
+
   if (p.id === 'browser' && !downloaded) {
     const ok = await askConfirm({
-      title: 'Download on-device model',
-      message: 'Qwen2.5 Coder 0.5B will download weights (~350 MB) from Hugging Face and run on your CPU in WebAssembly.',
-      meta: [['Model', 'Qwen2.5-Coder-0.5B-Instruct (Q4)'], ['Cost', 'Free · local browser CPU']],
+      title: 'Download offline browser model',
+      message: 'Qwen2.5 Coder 0.5B will download weights (~350 MB) from Hugging Face to run offline in WebAssembly.',
+      meta: [['Model', 'Qwen2.5-Coder-0.5B-Instruct (Q4)'], ['Cost', 'Free · offline CPU']],
       okLabel: 'Download & run'
     })
     if (!ok) return openSettings(false)
@@ -647,36 +780,24 @@ async function send() {
 
   const first = current.messages.length === 0
   const messages = [...current.messages.map(({ role, content }) => ({ role, content })), { role: 'user', content: text }]
-  const contextSize = messages.reduce((n, m) => n + m.content.length, 0)
-  if (contextSize > (p.id === 'browser' ? 6000 : p.cli ? 12000 : 32000)) {
-    return note('Context is too long for this target. Start a new thread or shorten the prompt.')
-  }
 
   if (p.cli) {
     const ok = await askConfirm({
-      title: 'Run local CLI',
-      message: 'Send this thread to your installed ' + p.name + ' CLI?',
-      meta: [
-        ['Harness', p.name],
-        ['Model', p.model || 'CLI default'],
-        ['Cost policy', p.model?.startsWith('opencode/') ? 'OpenCode zero-price verified' : 'Vendor account / billing']
-      ],
-      warning: 'Runs in a fresh temporary folder (not a sandbox). The CLI uses its own local permissions.',
+      title: 'Run local CLI binary',
+      message: 'Send this thread to your installed ' + p.name + ' executable?',
+      meta: [['Harness', p.name], ['Model', p.model || 'CLI default'], ['Policy', p.model?.startsWith('opencode/') ? 'OpenCode $0 verified' : 'Vendor account']],
+      warning: 'Runs in a fresh temporary folder (not a sandbox). Vendor permissions apply.',
       okLabel: 'Approve & run'
     })
     if (!ok) return
   }
 
-  if (p.base) {
+  if (p.base && p.id !== 'router' && p.id !== 'ollama' && p.id !== 'studio') {
     const ok = await askConfirm({
-      title: 'Send to external endpoint',
-      message: 'Send the current thread directly from your browser to ' + p.name + '?',
-      meta: [
-        ['Endpoint', p.base],
-        ['Model', p.model],
-        ['Policy', p.id === 'router' ? 'Fixed openrouter/free route only' : p.label]
-      ],
-      warning: p.id === 'router' || p.id === 'ollama' || p.id === 'studio' ? '' : 'Your provider account may incur usage charges. Shellcode has no automatic paid fallback.',
+      title: 'Send to external API',
+      message: 'Send this thread and workspace context to ' + p.name + '?',
+      meta: [['Endpoint', p.base], ['Model', p.model]],
+      warning: 'Your provider account may incur usage charges. Shellcode has no automatic paid fallback.',
       okLabel: 'Approve & send'
     })
     if (!ok) return
@@ -685,29 +806,43 @@ async function send() {
   abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), p.id === 'browser' ? 600000 : 120000)
   $('ask').value = ''
-  autoResize()
+  updateRouteChip()
   if (first) current.title = text.slice(0, 56)
 
   const userMsg = messages.at(-1)
   bubble(userMsg)
-  const authorLabel = p.name + (p.model ? ' · ' + p.model : '')
+  const authorLabel = activeHarness.name + ' · ' + p.name
   const live = bubble({ role: 'assistant', content: '', author: authorLabel }, true)
   lock(true)
-  note('Waiting for ' + p.name + '…', true)
+  note('Routing via ' + activeHarness.name + ' (' + p.name + ')…', true)
 
   try {
-    const answer = p.cli
-      ? (await bridge('run', { id: p.id, model: p.model, messages, approved: true }, abort.signal)).text
-      : p.id === 'browser'
-        ? await onDevice(messages, abort.signal, partial => {
-            renderMarkdown(live.body, partial, true)
-            $('log').scrollTop = $('log').scrollHeight
-          })
-        : await api(p, messages, abort.signal)
+    let answer = ''
+    let telemetry = ''
+
+    if (p.id === 'cloud') {
+      const res = await cloudChat(messages, abort.signal)
+      answer = res.text
+      const shortModel = String(res.model || '').split('/').pop()
+      telemetry = `${res.tier} · ${shortModel} · ${(res.latencyMs / 1000).toFixed(1)}s · $0`
+    } else if (p.cli) {
+      answer = (await bridge('run', { id: p.id, model: p.model, messages, approved: true }, abort.signal)).text
+      telemetry = 'local CLI'
+    } else if (p.id === 'browser') {
+      answer = await onDevice(messages, abort.signal, partial => {
+        renderMarkdown(live.body, partial, true)
+        $('log').scrollTop = $('log').scrollHeight
+      })
+      telemetry = 'offline wasm · $0'
+    } else {
+      answer = await api(p, buildByokMessages(messages), abort.signal, { useProxy: proxyAvailable })
+      telemetry = p.model || p.name
+    }
 
     if (!answer?.trim()) throw Error('Empty response returned. Try a shorter prompt.')
-    const reply = { role: 'assistant', content: answer, author: authorLabel }
-    renderMarkdown(live.body, answer, false)
+    const reply = { role: 'assistant', content: answer, author: authorLabel, telemetry }
+    if (telemetry) live.author.append(el('span', telemetry, 'telemetry-pill'))
+    renderMarkdown(live.body, answer, false, $('auto-apply').checked)
     live.head.append(copyButton(answer))
     current.messages.push(userMsg, reply)
     note('')
@@ -716,12 +851,12 @@ async function send() {
     $('log').lastElementChild?.remove()
     if (first) current.title = 'New thread'
     $('ask').value = text
-    autoResize()
+    updateRouteChip()
     note(
       abort.signal.aborted
         ? 'Request stopped.'
         : e instanceof TypeError
-          ? 'Connection failed. Check endpoint reachability and browser CORS settings. No fallback was attempted.'
+          ? 'Connection failed. Check network or switch providers. No silent paid fallback was attempted.'
           : e.message
     )
   } finally {
@@ -731,7 +866,7 @@ async function send() {
   }
 }
 
-$('ask').oninput = autoResize
+$('ask').oninput = updateRouteChip
 $('ask').onkeydown = e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
@@ -740,4 +875,34 @@ $('ask').onkeydown = e => {
 }
 $('send').onclick = send
 
+// Probe Worker /api/status on boot so Cloud Free lights up automatically when deployed
+async function detectRuntime() {
+  if (local) {
+    const badge = $('bridge-badge')
+    badge.textContent = 'Local on'
+    badge.classList.add('is-local')
+  }
+  try {
+    const r = await fetch('/api/status', { signal: AbortSignal.timeout(4000) })
+    if (r.ok) {
+      const s = await r.json()
+      cloudOnline = Boolean(s.online)
+      proxyAvailable = Boolean(s.proxy)
+      if (cloudOnline) {
+        active = providers[0]
+        refresh()
+        return
+      }
+    }
+  } catch { /* static-only host */ }
+  // Fallback when served statically without Worker AI
+  if (!cloudOnline && active.id === 'cloud') {
+    active = providers.find(p => p.id === 'browser') || providers[0]
+    refresh()
+  }
+}
+
+renderHarnesses()
+renderFiles()
 newThread()
+detectRuntime()

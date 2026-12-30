@@ -8,7 +8,7 @@
     "web": "bun run web.ts",
     "dev": "bun run --watch packages/cli/src/index.tsx",
     "start": "bun run packages/cli/src/index.tsx",
-    "test": "bun test packages web.test.ts --timeout 30000",
+    "test": "bun test packages web.test.ts worker.test.ts --timeout 30000",
     "typecheck": "tsc --noEmit -p packages/cli && tsc --noEmit -p packages/core"
   },
   "devDependencies": {

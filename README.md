@@ -10,9 +10,9 @@ Route coding tasks across browser models, local servers, free-tier APIs, and ins
 [![CI](https://github.com/Sivadheeraj5356/shellcode/actions/workflows/test.yml/badge.svg)](https://github.com/Sivadheeraj5356/shellcode/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-b8f28a.svg)](LICENSE)
 [![Runtime: Bun](https://img.shields.io/badge/Runtime-Bun_1.3+-13161b.svg?logo=bun&logoColor=white)](https://bun.sh)
-[![Tests: 66 passing](https://img.shields.io/badge/Tests-66_passing-b8f28a.svg)](#verification)
+[![Tests: 72 passing](https://img.shields.io/badge/Tests-72_passing-b8f28a.svg)](#verification)
 
-[**Open Live Workspace**](https://shellcode.sivadheeraj5356.workers.dev/app/) · [**Product Overview**](https://shellcode.sivadheeraj5356.workers.dev/) · [**Quickstart**](#quickstart) · [**Architecture**](#architecture) · [**CLI Reference**](#cli-reference)
+[**Open Live Workspace**](https://shellcode.bhukyayaswanth439.workers.dev/app/) · [**Product Overview**](https://shellcode.bhukyayaswanth439.workers.dev/) · [**Quickstart**](#quickstart) · [**Architecture**](#architecture) · [**CLI Reference**](#cli-reference)
 
 </div>
 
@@ -35,13 +35,14 @@ Modern coding workflows are fragmented across vendor CLIs, local model servers, 
 
 ## Quickstart
 
-### 1. Browser Workspace (Zero Install)
+### 1. Online Browser Workspace (Zero Download, Zero API Key)
 
-Open [**shellcode.sivadheeraj5356.workers.dev/app/**](https://shellcode.sivadheeraj5356.workers.dev/app/) to start immediately with:
+Open [**shellcode.bhukyayaswanth439.workers.dev/app/**](https://shellcode.bhukyayaswanth439.workers.dev/app/) (or deploy to your own Cloudflare Workers account with `npx wrangler deploy`) to start coding immediately:
 
-- **Qwen2.5 Coder 0.5B** running locally in WebAssembly (no API key)
-- **OpenRouter Free** (`openrouter/free`, locked to zero-priced models)
-- **Ollama / LM Studio** on localhost or any OpenAI/Anthropic-compatible API key (held strictly in page memory)
+- **Shellcode Cloud Free (Cloudflare Workers AI):** Automatically routes prompts across `Llama 3.1 8B` (`light`), `Qwen 2.5 Coder 32B` (`standard`), and `Llama 3.3 70B` (`heavy`) with zero downloads and zero API keys.
+- **In-browser Harness Workspace:** Switch between **Shellcode Auto, Claude Code, Codex, Antigravity, OpenCode, Cursor, Gemini CLI, and Aider** workflow modes against a built-in virtual file workspace, import public GitHub repos (`owner/repo`), and review/apply proposed file diffs with one click.
+- **BYOK via Stateless CORS Proxy:** Bring OpenRouter Free (`openrouter/free`), Gemini, Groq, Cerebras, Mistral, OpenAI, or Anthropic keys directly in the browser — keys stay strictly in page memory and relay over an HTTPS-only allowlisted proxy (`/api/proxy`) when CORS blocks direct requests.
+- **Optional Offline Mode:** Switch to **Qwen2.5 Coder 0.5B (Offline)** to run in WebAssembly when disconnected.
 
 ### 2. Local Web Workspace (with Installed CLI Bridge)
 
@@ -85,7 +86,8 @@ bun run start run -y "In a.txt, replace the word old with new."
 
 | Path | Where It Runs | Cost Label | Setup |
 | --- | --- | --- | --- |
-| **Qwen2.5 Coder 0.5B** | In-browser WebAssembly | `local` (Free) | Confirm one-time model download (~350 MB); no API key |
+| **Shellcode Cloud Free** | Cloudflare Workers AI (`8B` / `Qwen 32B` / `70B`) | `free` (Instant) | Zero download, zero API key; auto-routed by complexity |
+| **Qwen2.5 Coder 0.5B (Offline)** | In-browser WebAssembly | `local` (Offline) | Optional offline fallback (~350 MB one-time download) |
 | **Ollama / LM Studio / llama.cpp** | `127.0.0.1:11434` / `:1234` | `local` (Free) | Start local OpenAI-compatible server |
 | **OpenRouter Free** | OpenRouter API | `free` | `OPENROUTER_API_KEY` — only zero-priced models allowed under `free` |
 | **OpenCode Free Catalog** | Local CLI bridge | `free` ($0 live check) | Verified live via `opencode models <provider> --verbose` before every call |
@@ -133,9 +135,10 @@ flowchart LR
 packages/core    Providers, deterministic router, policy gates, agent loop, tools,
                  8 harness adapters, outcome ledger, snapshots, cooldowns (zero UI)
 packages/cli     Interactive terminal UI (OpenTUI + React) and headless CLI commands
+worker.ts        Cloudflare Worker: Workers AI task-routed /api/chat, allowlisted /api/proxy, strict /app/* CSP
 web.ts           Loopback local bridge (127.0.0.1, Bearer session auth, strict CSP)
 docs/            Static overview page (docs/index.html) and browser workspace (docs/app/)
-wrangler.jsonc   Cloudflare Workers static asset deployment for docs/
+wrangler.jsonc   Cloudflare Workers + Workers AI + static assets deployment
 ```
 
 ---
@@ -229,7 +232,7 @@ bun run typecheck
 bun run test
 ```
 
-- **Automated suite:** **66 tests passing across 8 test files** (`257` assertions, cross-platform CI on Ubuntu and Windows). Covers router tiering, failure escalation, call-time fail-closed policies, SSE streaming + tool calls, symlink escape blocking, secret-stripped shell environments, session persistence, snapshot/ledger/cooldown logic, all 8 harness adapter flag contracts, and loopback web bridge security.
+- **Automated suite:** **72 tests passing across 9 test files** (`284` assertions, cross-platform CI on Ubuntu and Windows). Covers router tiering, failure escalation, call-time fail-closed policies, SSE streaming + tool calls, symlink escape blocking, secret-stripped shell environments, session persistence, snapshot/ledger/cooldown logic, all 8 harness adapter flag contracts, loopback web bridge security, and Cloudflare Worker AI routing + SSRF-blocked proxy rules.
 - **Live runtime checks:** Verified end-to-end against local `llama-server` (Qwen2.5-1.5B-Instruct Q4), live OpenCode zero-priced catalog, and live free-tier Gemini (including automatic HTTP 500 fallback).
 - **What is not yet live-tested:** Vendor CLIs other than OpenCode are proven via stub-binary argv/cost-gate tests rather than paid vendor accounts; real Ollama and LM Studio servers share the tested OpenAI-compatible path.
 

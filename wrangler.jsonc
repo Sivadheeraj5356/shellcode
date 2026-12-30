@@ -1,5 +1,13 @@
 {
- "name":"shellcode",
- "compatibility_date":"2026-10-01",
- "assets":{"directory":"./docs","html_handling":"auto-trailing-slash"}
+  "name": "shellcode",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash"
+  },
+  "ai": {
+    "binding": "AI"
+  }
 }
