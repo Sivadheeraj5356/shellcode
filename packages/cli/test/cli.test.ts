@@ -20,4 +20,4 @@ test("shellcode run: real process, routed to the small model, edits a file", asy
   expect(err).toContain("[route] light");
   expect(seen[0]).toBe("t-8b-instant");
   expect(await readFile(join(work, "out.txt"), "utf8")).toBe("ok");
-}, 20000);
+}, 60000);

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import worker, { scoreWorkerTask, validateProxyUrl, WORKER_MODELS } from "./worker";
+import worker, { CloudAllowance, scoreWorkerTask, validateProxyUrl, WORKER_MODELS } from "./worker";
 
 test("scoreWorkerTask routes simple, standard, and complex tasks accurately", () => {
   expect(scoreWorkerTask("rename foo to bar").tier).toBe("light");
@@ -89,4 +89,33 @@ test("/app/* asset responses carry strict CSP and frame protection headers", asy
   expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
   expect(res.headers.get("X-Frame-Options")).toBe("DENY");
   expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+});
+
+test("cloud reservations stop before the daily cap", async () => {
+  let value: any;
+  const quota = new CloudAllowance({storage:{
+    get: async () => value, put: async (_, next) => {value=next}
+  }});
+  const reserve=(n:number)=>quota.fetch(new Request("https://internal/reserve?units="+n));
+  expect((await reserve(4500)).status).toBe(204);
+  expect((await reserve(1)).status).toBe(429);
+  expect((await reserve(-1)).status).toBe(429);
+  value.day="2000-01-01";
+  expect((await reserve(100)).status).toBe(204);
+});
+test("only provider discovery and chat endpoints can relay", () => {
+  for(const url of ["https://api.openai.com/v1/files","https://api.anthropic.com:9999/v1/models","https://api.openai.com/v1/models?x=1"])
+    expect(()=>validateProxyUrl(url)).toThrow();
+});
+test("quota exhaustion blocks inference and unrelated origins cannot post", async()=>{
+  let calls=0;
+  const env={ASSETS:{fetch:async()=>new Response()},AI:{run:async()=>{calls++;return {response:"ok"}}},
+    QUOTA:{idFromName:()=>0,get:()=>({fetch:async()=>new Response(null,{status:429})})}};
+  const ask=(origin:string)=>worker.fetch(new Request("https://shellcode.example/api/chat",{
+    method:"POST",headers:{origin,"content-type":"application/json"},
+    body:JSON.stringify({messages:[{role:"user",content:"hello"}]})
+  }),env);
+  expect((await ask("https://other.example")).status).toBe(403);
+  expect((await ask("https://shellcode.example")).status).toBe(429);
+  expect(calls).toBe(0);
 });

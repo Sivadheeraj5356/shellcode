@@ -253,8 +253,10 @@ function parseFileBlocks(content) {
   let last = 0, m
   const segments = []
   while ((m = re.exec(content)) !== null) {
+    const path = m[1].trim()
+    if (!path || path.includes('\\') || path.includes(':') ||
+        path.split('/').some(part => !part || part === '.' || part === '..')) continue
     if (m.index > last) segments.push({ type: 'text', text: content.slice(last, m.index) })
-    const path = m[1].trim().replace(/^\/+/, '').replace(/\.\./g, '')
     const code = m[2].replace(/\n$/, '')
     blocks.push({ path, code })
     segments.push({ type: 'file', path, code })
@@ -575,6 +577,14 @@ function showModels(p = active.cli ? providers[0] : active) {
   }
 
   const key = (p.url || custom) ? field(box, custom ? 'API key (optional)' : 'API key (kept in memory only)', saved?.key, 'password') : null
+  const relay = el('input')
+  relay.type = 'checkbox'
+  if (proxyAvailable && p.url && !custom) {
+    relay.checked = saved?.proxy === true
+    const label = el('label')
+    label.append(relay, document.createTextNode(' Send through Shellcode instead of directly to the provider'))
+    box.append(label, el('p', 'Optional for browser restrictions. The Shellcode server receives your key and request to forward them to this provider.', 'cfg-note'))
+  }
   const model = field(box, 'Model ID', router ? 'openrouter/free' : saved?.model)
   if (base) base.oninput = () => { key.value = ''; model.value = '' }
   model.readOnly = router
@@ -587,7 +597,7 @@ function showModels(p = active.cli ? providers[0] : active) {
 
   function config() {
     if (p.url && !key.value.trim()) throw Error('Paste a provider API key first.')
-    return { ...p, base: endpoint(base ? base.value : p.base), key: key?.value.trim() || '', model: model.value.trim() }
+    return { ...p, proxy: relay.checked, base: endpoint(base ? base.value : p.base), key: key?.value.trim() || '', model: model.value.trim() }
   }
 
   const actions = el('div', '', 'cfg-actions')
@@ -625,7 +635,7 @@ function showModels(p = active.cli ? providers[0] : active) {
     }, 'secondary-btn'))
   }
 
-  box.append(actions, out, el('p', 'Reloading the page clears keys and in-memory threads. Hosted BYOK requests use the stateless HTTPS-only proxy when needed to bypass CORS.', 'cfg-note'))
+  box.append(actions, out, el('p', 'Reloading the page clears keys and in-memory threads. Requests go directly to the provider unless you select the relay. Failed requests are never retried through a different route.', 'cfg-note'))
 }
 
 async function showCLIs() {
@@ -781,6 +791,15 @@ async function send() {
   const first = current.messages.length === 0
   const messages = [...current.messages.map(({ role, content }) => ({ role, content })), { role: 'user', content: text }]
 
+  if ((p.id === 'cloud' || p.id === 'router') && files.size) {
+    const ok = await askConfirm({
+      title: 'Share workspace with ' + p.name + '?',
+      message: 'This request includes your conversation and workspace files. Remove secrets and sensitive data first.',
+      meta: [['Files', String(files.size)], ['Route', p.id === 'cloud' ? 'Cloudflare Workers AI' : p.proxy ? 'Shellcode relay to OpenRouter' : 'OpenRouter']],
+      okLabel: 'Send request'
+    })
+    if (!ok) return
+  }
   if (p.cli) {
     const ok = await askConfirm({
       title: 'Run local CLI binary',
@@ -888,7 +907,7 @@ async function detectRuntime() {
       const s = await r.json()
       cloudOnline = Boolean(s.online)
       proxyAvailable = Boolean(s.proxy)
-      if (cloudOnline) {
+      if (cloudOnline && active.id === 'cloud') {
         active = providers[0]
         refresh()
         return

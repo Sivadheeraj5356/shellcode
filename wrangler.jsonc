@@ -9,5 +9,21 @@
   },
   "ai": {
     "binding": "AI"
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUOTA",
+        "class_name": "CloudAllowance"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "allowance-v1",
+      "new_sqlite_classes": [
+        "CloudAllowance"
+      ]
+    }
+  ]
 }

@@ -5,7 +5,10 @@ export interface Env {
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
-  OPENROUTER_API_KEY?: string;
+  QUOTA?: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(url:string): Promise<Response> };
+  };
 }
 
 export type Tier = "light" | "standard" | "heavy";
@@ -113,6 +116,16 @@ export function validateProxyUrl(raw: string): URL {
   if (!PROXY_ALLOWLIST.has(u.hostname)) {
     throw new Error(`Host "${u.hostname}" is not on the Shellcode proxy allowlist.`);
   }
+  const paths: Record<string,string> = {
+    "openrouter.ai": "/api/v1", "generativelanguage.googleapis.com": "/v1beta/openai",
+    "api.groq.com": "/openai/v1", "api.cerebras.ai": "/v1", "api.mistral.ai": "/v1",
+    "router.huggingface.co": "/v1", "models.github.ai": "/inference",
+    "api.fireworks.ai": "/inference/v1", "api.openai.com": "/v1", "api.anthropic.com": "/v1"
+  };
+  const base = paths[u.hostname];
+  const chat = u.hostname === "api.anthropic.com" ? "/messages" : "/chat/completions";
+  if (u.port || u.search || u.hash || ![base + "/models", base + chat].includes(u.pathname))
+    throw Error("Only model discovery and chat endpoints are supported.");
   return u;
 }
 
@@ -176,7 +189,7 @@ async function handleChat(req: Request, env: Env): Promise<Response> {
   }
 
   const cleanMessages = body.messages
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-16)
     .map((m) => ({ role: m.role, content: m.content.slice(0, 14_000) }));
 
@@ -188,7 +201,7 @@ async function handleChat(req: Request, env: Env): Promise<Response> {
   const files = Array.isArray(body.files) ? body.files.slice(0, 12) : [];
   const decision = scoreWorkerTask(lastUser, files.length);
 
-  const harnessId = body.harness && HARNESS_PROMPTS[body.harness] ? body.harness : "shellcode";
+  const harnessId = typeof body.harness === "string" && Object.hasOwn(HARNESS_PROMPTS, body.harness) ? body.harness : "shellcode";
   let systemContent = HARNESS_PROMPTS[harnessId] + "\n" + FILE_EDIT_PROTOCOL;
   if (files.length > 0) {
     let budget = 18_000;
@@ -203,7 +216,7 @@ async function handleChat(req: Request, env: Env): Promise<Response> {
     systemContent += chunks.join("\n");
   }
 
-  const requestedModel = typeof body.model === "string" && body.model.startsWith("@cf/") ? body.model : null;
+  const requestedModel = typeof body.model === "string" && Object.values(WORKER_MODELS).flat().includes(body.model) ? body.model : null;
   const chain = requestedModel
     ? [requestedModel, ...WORKER_MODELS[decision.tier].filter((m) => m !== requestedModel)]
     : WORKER_MODELS[decision.tier];
@@ -213,11 +226,19 @@ async function handleChat(req: Request, env: Env): Promise<Response> {
   const tried: string[] = [];
 
   for (const model of chain) {
+    if (env.QUOTA) {
+      const bytes = new TextEncoder().encode(JSON.stringify(payloadMessages)).length;
+      // Reserve even a failed inference before calling the provider. Include prompt template overhead.
+      const units = Math.ceil((bytes + 1536) * 0.061 + 1024 * 0.21);
+      const ledger = env.QUOTA.get(env.QUOTA.idFromName("cloud"));
+      const allowed = await ledger.fetch("https://internal/reserve?units=" + units);
+      if (!allowed.ok) return json({ error: "Cloud allowance reached. Use offline Qwen, a local CLI or your own provider." }, 429);
+    }
     tried.push(model);
     try {
       const res = await env.AI.run(model, {
         messages: payloadMessages,
-        max_tokens: 2048,
+        max_tokens: 1024,
         temperature: 0.2,
       });
       const text = extractAiText(res);
@@ -269,6 +290,8 @@ async function handleProxy(req: Request): Promise<Response> {
   }
 
   const method = body.method === "GET" ? "GET" : "POST";
+  if ((method === "GET") !== target.pathname.endsWith("/models"))
+    return json({error:"Method does not match the selected endpoint."},400);
   const safeHeaders: Record<string, string> = { Accept: "application/json" };
   if (body.headers && typeof body.headers === "object") {
     for (const [k, v] of Object.entries(body.headers)) {
@@ -293,7 +316,7 @@ async function handleProxy(req: Request): Promise<Response> {
       status: upstream.status,
       headers: {
         ...SECURITY_HEADERS,
-        "Content-Type": upstream.headers.get("content-type") || "application/json",
+        "Content-Type": "application/json",
       },
     });
   } catch {
@@ -305,6 +328,28 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
+    if (req.method === "POST" && url.pathname.startsWith("/api/")) {
+      const origin = req.headers.get("origin");
+      if (origin && origin !== url.origin) return json({error:"Origin mismatch."},403);
+      if (req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
+        return json({error:"Use JSON."},415);
+      if (Number(req.headers.get("content-length")) > 131072) return json({error:"Request too large."},413);
+      const reader = req.body?.getReader();
+      if (!reader) return json({error:"Missing input."},400);
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      while (true) {
+        const {done,value} = await reader.read();
+        if(done) break;
+        size += value.byteLength;
+        if(size > 131072) { await reader.cancel(); return json({error:"Request too large."},413); }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(size);
+      let offset = 0;
+      for(const chunk of chunks){buf.set(chunk,offset);offset+=chunk.byteLength}
+      req = new Request(req.url,{method:"POST",headers:req.headers,body:buf});
+    }
     if (url.pathname === "/api/status" && req.method === "GET") {
       return json({
         online: Boolean(env.AI),
@@ -338,3 +383,18 @@ export default {
     return assetRes;
   },
 };
+
+// A single SQLite-backed Durable Object serializes reservations across edge locations.
+// Only the UTC day and running estimate are retained. No prompts, user identifiers or keys.
+export class CloudAllowance {
+  constructor(private state: {storage:{get<T>(key:string):Promise<T|undefined>,put(key:string,value:unknown):Promise<void>}}) {}
+  async fetch(req:Request) {
+    const units=Number(new URL(req.url).searchParams.get("units"));
+    const day=new Date().toISOString().slice(0,10);
+    const previous=await this.state.storage.get<{day:string,spent:number}>("usage");
+    const spent=(previous?.day===day ? previous.spent : 0)+units;
+    if(!Number.isSafeInteger(units)||units<=0||spent>4500)return new Response(null,{status:429});
+    await this.state.storage.put("usage",{day,spent});
+    return new Response(null,{status:204});
+  }
+}

@@ -10,9 +10,8 @@ Route coding tasks across browser models, local servers, free-tier APIs, and ins
 [![CI](https://github.com/Sivadheeraj5356/shellcode/actions/workflows/test.yml/badge.svg)](https://github.com/Sivadheeraj5356/shellcode/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-b8f28a.svg)](LICENSE)
 [![Runtime: Bun](https://img.shields.io/badge/Runtime-Bun_1.3+-13161b.svg?logo=bun&logoColor=white)](https://bun.sh)
-[![Tests: 72 passing](https://img.shields.io/badge/Tests-72_passing-b8f28a.svg)](#verification)
 
-[**Open Live Workspace**](https://shellcode.bhukyayaswanth439.workers.dev/app/) · [**Product Overview**](https://shellcode.bhukyayaswanth439.workers.dev/) · [**Quickstart**](#quickstart) · [**Architecture**](#architecture) · [**CLI Reference**](#cli-reference)
+[**Open Live Workspace**](https://shellcode.sivadheeraj5356.workers.dev/app/) · [**Product Overview**](https://shellcode.sivadheeraj5356.workers.dev/) · [**Quickstart**](#quickstart) · [**Architecture**](#architecture) · [**CLI Reference**](#cli-reference)
 
 </div>
 
@@ -33,15 +32,21 @@ Modern coding workflows are fragmented across vendor CLIs, local model servers, 
 
 ---
 
+## Before sending code
+
+Browser profiles provide workflow instructions to the selected model. Actual vendor executables require the local bridge. Check file contents before sharing and keep private keys outside the workspace.
+
+Cloud requests share an estimated daily allowance of 4,500 neurons in this deployment. Each attempted model call reserves its estimate in a single Durable Object. The estimate resets at midnight UTC. This limit covers Shellcode alone. Other Workers on the account use the same Cloudflare quota. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) before self-hosting.
+
 ## Quickstart
 
 ### 1. Online Browser Workspace (Zero Download, Zero API Key)
 
-Open [**shellcode.bhukyayaswanth439.workers.dev/app/**](https://shellcode.bhukyayaswanth439.workers.dev/app/) (or deploy to your own Cloudflare Workers account with `npx wrangler deploy`) to start coding immediately:
+Open [**shellcode.sivadheeraj5356.workers.dev/app/**](https://shellcode.sivadheeraj5356.workers.dev/app/) (or deploy to your own Cloudflare Workers account with `npx wrangler deploy`) to start coding immediately:
 
 - **Shellcode Cloud Free (Cloudflare Workers AI):** Automatically routes prompts across `Llama 3.1 8B` (`light`), `Qwen 2.5 Coder 32B` (`standard`), and `Llama 3.3 70B` (`heavy`) with zero downloads and zero API keys.
 - **In-browser Harness Workspace:** Switch between **Shellcode Auto, Claude Code, Codex, Antigravity, OpenCode, Cursor, Gemini CLI, and Aider** workflow modes against a built-in virtual file workspace, import public GitHub repos (`owner/repo`), and review/apply proposed file diffs with one click.
-- **BYOK via Stateless CORS Proxy:** Bring OpenRouter Free (`openrouter/free`), Gemini, Groq, Cerebras, Mistral, OpenAI, or Anthropic keys directly in the browser — keys stay strictly in page memory and relay over an HTTPS-only allowlisted proxy (`/api/proxy`) when CORS blocks direct requests.
+- **Provider keys** stay in page memory and go directly to your provider by default. If you enable the relay, the Shellcode Worker receives your credentials and request before forwarding them. Failed direct requests never trigger relay retries.
 - **Optional Offline Mode:** Switch to **Qwen2.5 Coder 0.5B (Offline)** to run in WebAssembly when disconnected.
 
 ### 2. Local Web Workspace (with Installed CLI Bridge)
@@ -232,7 +237,7 @@ bun run typecheck
 bun run test
 ```
 
-- **Automated suite:** **72 tests passing across 9 test files** (`284` assertions, cross-platform CI on Ubuntu and Windows). Covers router tiering, failure escalation, call-time fail-closed policies, SSE streaming + tool calls, symlink escape blocking, secret-stripped shell environments, session persistence, snapshot/ledger/cooldown logic, all 8 harness adapter flag contracts, loopback web bridge security, and Cloudflare Worker AI routing + SSRF-blocked proxy rules.
+- **Automated checks** cover task routing, local CLI approvals, model selection, the daily cloud allowance, proxy restrictions and response headers. Run bun run test to reproduce them.
 - **Live runtime checks:** Verified end-to-end against local `llama-server` (Qwen2.5-1.5B-Instruct Q4), live OpenCode zero-priced catalog, and live free-tier Gemini (including automatic HTTP 500 fallback).
 - **What is not yet live-tested:** Vendor CLIs other than OpenCode are proven via stub-binary argv/cost-gate tests rather than paid vendor accounts; real Ollama and LM Studio servers share the tested OpenAI-compatible path.
 

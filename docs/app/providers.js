@@ -38,22 +38,16 @@ export async function api(config, messages, signal, opts = {}) {
  const payload=messages?{model,messages,max_tokens:2048}:undefined
  if(messages)headers['Content-Type']='application/json'
 
- let r
- try {
-  r=await fetch(targetUrl,{headers,signal,redirect:'error',credentials:'omit',
-   method:messages?'POST':'GET',body:payload?JSON.stringify(payload):undefined})
- } catch (directErr) {
-  if(opts.useProxy && targetUrl.startsWith('https://')){
-   r=await fetch('/api/proxy',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    signal,
-    body:JSON.stringify({url:targetUrl,method:messages?'POST':'GET',headers,body:payload})
-   })
-  } else {
-   throw directErr
-  }
+ if (id==='anthropic' && messages && messages[0]?.role==='system') {
+  payload.system=messages[0].content
+  payload.messages=messages.slice(1)
  }
+ const viaProxy=opts.useProxy && config.proxy===true && targetUrl.startsWith('https://')
+ const r=viaProxy
+   ? await fetch('/api/proxy',{method:'POST',headers:{'Content-Type':'application/json'},signal,
+      redirect:'error',credentials:'omit',body:JSON.stringify({url:targetUrl,method:messages?'POST':'GET',headers,body:payload})})
+   : await fetch(targetUrl,{headers,signal,redirect:'error',credentials:'omit',
+      method:messages?'POST':'GET',body:payload?JSON.stringify(payload):undefined})
  if(!r.ok)throw Error('Provider returned '+r.status+'. Check the key, model, and remaining quota.')
  const j=await r.json()
  if(!messages)return (j.data||[]).map(m=>m.id).filter(m=>typeof m==='string'&&m).sort()
