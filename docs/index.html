@@ -553,6 +553,10 @@ footer {
   .table-wrap {overflow-x:auto;overscroll-behavior-inline:contain}
   .table-wrap:focus-visible {outline:2px solid currentColor;outline-offset:3px}
   pre {max-width:100%;overflow:auto}
+  .panel li {min-width:0;overflow-wrap:anywhere}
+  .panel code {display:inline;white-space:normal;box-decoration-break:clone}
+  .harness-item, .cta-box .nav-actions {flex-wrap:wrap;min-width:0}
+  .cta-box .btn {max-width:100%;white-space:normal;text-align:center}
   code {overflow-wrap:anywhere}
 }
 @media(max-width:540px){
