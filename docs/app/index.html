@@ -1,44 +1,249 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#141416">
-<title>Shellcode · Workspace</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1116">
+<title>Shellcode · Online Workspace</title>
 <link rel="icon" href="./icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside id="rail">
- <div class="brand"><b>❯_</b> Shellcode <button id="close" aria-label="Close sidebar">×</button></div>
- <button id="new"><span>＋ &nbsp; New thread</span><kbd>Ctrl K</kbd></button>
- <small>THREADS</small><nav id="threads" aria-label="Threads"></nav>
- <div class="foot"><button id="connect">⚙ &nbsp; Connections</button>
- <button id="local">❯_ &nbsp; Local CLIs</button>
- <a href="https://github.com/Sivadheeraj5356/shellcode" target="_blank" rel="noopener">↗ &nbsp; Source &amp; docs</a></div>
-</aside>
-<main>
- <header><button id="menu" aria-label="Toggle sidebar">☰</button><span id="title">New thread</span><button id="export">Export</button><button id="delete" aria-label="Delete thread">Delete</button></header>
- <section id="log" aria-live="polite"></section>
- <div id="home">
-  <div class="mark">❯<i>_</i></div><h1>What are we building?</h1>
-  <p>Start in this browser, bring an API key or use a CLI on your machine.</p>
-  <div class="examples"><button data-prompt="Write a TypeScript function to ">⌘ &nbsp; Write code</button><button data-prompt="Find the bug and explain a minimal fix for this code:\n">⟡ &nbsp; Debug</button><button data-prompt="Write focused tests for this function, including boundary cases:\n">✓ &nbsp; Add tests</button></div>
- </div>
- <footer>
- <div id="notice" role="status"></div>
- <div class="composer">
- <textarea id="ask" aria-label="Message" rows="3" maxlength="32000" placeholder="Ask a question or paste code…"></textarea>
- <div class="bar"><button id="attach" title="Attach text or source code" aria-label="Attach text file">＋</button><input hidden id="file" type="file">
- <button id="provider" title="Choose connection"></button>
- <button id="send" aria-label="Send message">↑</button></div>
- </div>
- <div class="status"><span id="state"></span><span id="scope">In-memory history · Enter to send</span></div>
- </footer>
-</main>
-<dialog id="settings">
- <header><strong>Connections</strong><button id="done" aria-label="Close connections">×</button></header>
- <section class="tabs"><button id="models">Models &amp; APIs</button><button id="clis">Installed CLIs</button></section>
- <div class="choices"><div id="list"></div><div id="config"></div></div>
+<div class="app-shell">
+  <div id="scrim" class="scrim" hidden></div>
+
+  <aside id="rail" class="rail" aria-label="Workspace navigation">
+    <div class="rail-head">
+      <a class="brand" href="../" title="Shellcode overview">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 7 10 12 5 17"/><line x1="13" y1="17" x2="19" y2="17"/></svg>
+        </span>
+        <span class="brand-name">Shellcode</span>
+      </a>
+      <button id="close" class="icon-btn rail-close" type="button" aria-label="Close sidebar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="rail-actions">
+      <button id="new" class="new-thread-btn" type="button">
+        <span class="btn-lead">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>New thread</span>
+        </span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+
+    <div class="rail-section-label">Workflow profiles</div>
+    <div id="harness-list" class="harness-rail" role="radiogroup" aria-label="Prompt profile"></div>
+
+    <div class="rail-section-label">Threads</div>
+    <nav id="threads" class="thread-list" aria-label="Threads"></nav>
+
+    <div class="rail-foot">
+      <button id="connect" class="rail-link" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Models &amp; APIs</span>
+      </button>
+      <button id="local" class="rail-link" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <span>Local CLIs</span>
+        <span id="bridge-badge" class="rail-pill">Cloud</span>
+      </button>
+      <a class="rail-link" href="https://github.com/Sivadheeraj5356/shellcode" target="_blank" rel="noopener noreferrer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        <span>Source &amp; docs</span>
+      </a>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="menu" class="icon-btn" type="button" aria-label="Toggle sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
+        <span id="title" class="thread-title">New thread</span>
+        <span id="active-harness-pill" class="harness-top-pill">Shellcode Auto</span>
+      </div>
+      <div class="topbar-right">
+        <button id="toggle-files" class="ghost-btn" type="button" title="Toggle project files workspace">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+          <span>Workspace files</span>
+          <span id="file-count" class="count-badge">3</span>
+        </button>
+        <button id="export" class="ghost-btn" type="button" title="Export thread as Markdown">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export</span>
+        </button>
+        <button id="delete" class="ghost-btn danger-btn" type="button" aria-label="Delete thread" title="Delete thread">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          <span>Delete</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="main-split">
+      <div class="chat-pane">
+        <section id="log" class="log" aria-live="polite"></section>
+
+        <section id="home" class="empty-state" aria-label="Start a task">
+          <div class="empty-inner">
+            <div class="empty-mark" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 7 10 12 5 17"/><line x1="13" y1="17" x2="19" y2="17"/></svg>
+            </div>
+            <h1>What are we shipping?</h1>
+            <p class="empty-sub">Use a cloud model or connect your own. Profiles guide the model with instructions. To run a vendor CLI, open Local CLIs.</p>
+
+            <div class="starter-grid">
+              <button class="starter-card" type="button" data-prompt-id="edit">
+                <span class="starter-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                </span>
+                <span class="starter-title">Edit workspace code</span>
+                <span class="starter-hint">Add retry cooldown to src/router.ts</span>
+              </button>
+
+              <button class="starter-card" type="button" data-prompt-id="debug">
+                <span class="starter-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                </span>
+                <span class="starter-title">Diagnose a bug</span>
+                <span class="starter-hint">Find root cause and minimal patch</span>
+              </button>
+
+              <button class="starter-card" type="button" data-prompt-id="tests">
+                <span class="starter-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+                <span class="starter-title">Write boundary tests</span>
+                <span class="starter-hint">Generate unit tests for src/router.ts</span>
+              </button>
+            </div>
+
+            <div class="empty-foot">
+              <button id="home-connect" class="text-link" type="button">Switch model or bring API key</button>
+              <span class="sep" aria-hidden="true">/</span>
+              <button id="home-import" class="text-link" type="button">Import public GitHub repo</button>
+              <span class="sep" aria-hidden="true">/</span>
+              <button id="home-local" class="text-link" type="button">Connect local CLIs</button>
+            </div>
+          </div>
+        </section>
+
+        <footer class="composer-wrap">
+          <div id="notice" class="notice" role="status" hidden></div>
+
+          <div class="composer">
+            <textarea id="ask" aria-label="Message" rows="2" maxlength="32000" placeholder="Ask any harness to explain, debug, or edit files in the workspace…"></textarea>
+            <div class="composer-bar">
+              <div class="composer-left">
+                <button id="attach" class="tool-btn" type="button" title="Attach a text file into the workspace" aria-label="Attach text file">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  <span>Attach</span>
+                </button>
+                <input hidden id="file" type="file">
+                <button id="provider" class="provider-btn" type="button" title="Choose model or CLI connection"></button>
+                <span id="route-chip" class="route-chip" hidden></span>
+              </div>
+              <button id="send" class="send-btn" type="button" aria-label="Send message">
+                <svg id="send-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                <svg id="stop-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="status-bar">
+            <span id="state" class="state-text"></span>
+            <span id="scope" class="scope-text">Workspace context included · Enter to send</span>
+          </div>
+        </footer>
+      </div>
+
+      <aside id="files-pane" class="files-pane" aria-label="Project workspace files">
+        <div class="files-head">
+          <span class="files-title">Workspace files</span>
+          <div class="files-head-actions">
+            <button id="import-gh" class="mini-btn" type="button" title="Import files from a public GitHub repo">Import GitHub</button>
+            <button id="new-file" class="mini-btn" type="button" title="Create new file">+ File</button>
+          </div>
+        </div>
+        <div id="file-tabs" class="file-tabs"></div>
+        <div class="editor-wrap">
+          <div class="editor-bar">
+            <span id="active-file-path" class="active-file-path">src/router.ts</span>
+            <button id="delete-file" class="mini-btn danger-text" type="button">Delete</button>
+          </div>
+          <textarea id="file-editor" class="file-editor" spellcheck="false" aria-label="Active file editor"></textarea>
+        </div>
+        <div class="files-foot">
+          <label class="toggle-label">
+            <input id="auto-apply" type="checkbox">
+            <span>Auto-apply agent file edits</span>
+          </label>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<dialog id="settings" class="modal" aria-labelledby="settings-heading">
+  <div class="modal-head">
+    <strong id="settings-heading">Connections</strong>
+    <button id="done" class="icon-btn" type="button" aria-label="Close connections">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-tabs" role="tablist">
+    <button id="models" type="button" role="tab">Models &amp; APIs</button>
+    <button id="clis" type="button" role="tab">Local CLI Bridge</button>
+  </div>
+  <div class="choices">
+    <div id="list" class="choice-list"></div>
+    <div id="config" class="choice-config"></div>
+  </div>
 </dialog>
+
+<dialog id="confirm-dialog" class="modal confirm-modal" aria-labelledby="confirm-title">
+  <div class="modal-head">
+    <strong id="confirm-title">Confirm request</strong>
+    <button id="confirm-close" class="icon-btn" type="button" aria-label="Cancel">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="confirm-body">
+    <p id="confirm-message"></p>
+    <dl id="confirm-meta" class="confirm-meta"></dl>
+    <p id="confirm-warning" class="confirm-warning"></p>
+  </div>
+  <div class="confirm-actions">
+    <button id="confirm-cancel" class="secondary-btn" type="button">Cancel</button>
+    <button id="confirm-ok" class="primary-btn" type="button">Approve &amp; send</button>
+  </div>
+</dialog>
+
+<dialog id="import-dialog" class="modal confirm-modal" aria-labelledby="import-title">
+  <div class="modal-head">
+    <strong id="import-title">Import public GitHub repo</strong>
+    <button id="import-close" class="icon-btn" type="button" aria-label="Cancel">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="confirm-body">
+    <p>Load up to 10 key source files from any public GitHub repository into your in-browser workspace.</p>
+    <label class="modal-field">Repository (<code>owner/repo</code>)
+      <input id="gh-repo-input" type="text" placeholder="Sivadheeraj5356/shellcode" autocomplete="off" spellcheck="false">
+    </label>
+    <output id="gh-import-status" class="cfg-output"></output>
+  </div>
+  <div class="confirm-actions">
+    <button id="import-cancel" class="secondary-btn" type="button">Cancel</button>
+    <button id="import-go" class="primary-btn" type="button">Import files</button>
+  </div>
+</dialog>
+
 <script type="module" src="workspace.js"></script>
-</body></html>
+</body>
+</html>
