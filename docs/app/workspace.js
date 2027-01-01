@@ -450,40 +450,71 @@ $('file').onchange = async () => {
 }
 
 // GitHub Public Repo Importer
+let importRequest
+const importDialog = $('import-dialog')
+const importButton = $('import-go')
+
 function openImport() {
   $('gh-import-status').textContent = ''
-  $('import-dialog').showModal()
+  importDialog.showModal()
   $('gh-repo-input').focus()
 }
 $('import-gh').onclick = openImport
 $('home-import').onclick = openImport
-$('import-cancel').onclick = () => $('import-dialog').close()
-$('import-close').onclick = () => $('import-dialog').close()
-$('import-go').onclick = async () => {
+function cancelImport() {
+  importRequest?.abort()
+  importRequest = undefined
+  importButton.disabled = false
+  $('gh-repo-input').disabled = false
+}
+importDialog.addEventListener('cancel', cancelImport)
+for (const id of ['import-cancel', 'import-close']) {
+  $(id).onclick = () => {
+    cancelImport()
+    importDialog.close()
+  }
+}
+importButton.onclick = async () => {
+  if (importRequest) return
   const raw = $('gh-repo-input').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '')
   const out = $('gh-import-status')
-  if (!/^[\w.-]+\/[\w.-]+$/.test(raw)) { out.textContent = 'Enter owner/repo (e.g. Sivadheeraj5356/shellcode).'; return }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(raw) || raw.split('/').some(part => part === '.' || part === '..')) {
+    out.textContent = 'Enter owner/repo (e.g. Sivadheeraj5356/shellcode).'
+    return
+  }
+  const request = new AbortController()
+  importRequest = request
+  importButton.disabled = true
+  $('gh-repo-input').disabled = true
+  const options = { signal: request.signal }
   out.textContent = 'Fetching repository tree…'
   try {
-    const r = await fetch('https://api.github.com/repos/' + raw + '/git/trees/HEAD?recursive=1')
+    const r = await fetch('https://api.github.com/repos/' + raw + '/git/trees/HEAD?recursive=1', options)
     if (!r.ok) throw Error('GitHub returned ' + r.status + '. Check that the repository is public.')
     const tree = await r.json()
     const picked = (tree.tree || [])
       .filter(f => f.type === 'blob' && f.size > 0 && f.size < 25000 && /\.(ts|tsx|js|jsx|py|rs|go|md|json|html|css)$/i.test(f.path) && !/(lock|node_modules|dist|build)\//i.test(f.path))
       .slice(0, 10)
     if (!picked.length) throw Error('No small source files found in this repo.')
-    files.clear()
+    const imported = new Map()
     for (const item of picked) {
-      const fr = await fetch('https://raw.githubusercontent.com/' + raw + '/HEAD/' + item.path)
-      if (fr.ok) files.set(item.path, await fr.text())
+      const path = item.path.split('/').map(encodeURIComponent).join('/')
+      const fr = await fetch('https://raw.githubusercontent.com/' + raw + '/HEAD/' + path, options)
+      if (!fr.ok) throw Error('Could not download ' + item.path + ' (HTTP ' + fr.status + ').')
+      imported.set(item.path, await fr.text())
     }
+    if (request.signal.aborted || !importDialog.open) return
+    files.clear()
+    for (const [path, content] of imported) files.set(path, content)
     activeFile = [...files.keys()][0] || ''
     renderFiles()
     setFilesOpen(true)
-    $('import-dialog').close()
+    importDialog.close()
     note('Imported ' + files.size + ' files from ' + raw + ' into workspace.', true)
   } catch (e) {
-    out.textContent = e.message
+    if (!request.signal.aborted) out.textContent = e.message + ' Workspace files are unchanged.'
+  } finally {
+    if (importRequest === request) cancelImport()
   }
 }
 
