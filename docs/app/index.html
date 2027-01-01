@@ -232,15 +232,15 @@
     </button>
   </div>
   <div class="confirm-body">
-    <p>Load up to 10 key source files from any public GitHub repository into your in-browser workspace.</p>
+    <p>Load up to 10 source files from a public GitHub repository. A successful import replaces the current workspace files.</p>
     <label class="modal-field">Repository (<code>owner/repo</code>)
       <input id="gh-repo-input" type="text" placeholder="Sivadheeraj5356/shellcode" autocomplete="off" spellcheck="false">
     </label>
-    <output id="gh-import-status" class="cfg-output"></output>
+    <output id="gh-import-status" class="cfg-output" role="status"></output>
   </div>
   <div class="confirm-actions">
     <button id="import-cancel" class="secondary-btn" type="button">Cancel</button>
-    <button id="import-go" class="primary-btn" type="button">Import files</button>
+    <button id="import-go" class="primary-btn" type="button">Replace workspace files</button>
   </div>
 </dialog>
 
